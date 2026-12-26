@@ -1,6 +1,7 @@
 #include "version-info.h"
 
 1 ICON "icon.ico"
+1 24 "privacy-shield.manifest"
 
 1 VERSIONINFO
  FILEVERSION PS_VERSION_NUMERIC

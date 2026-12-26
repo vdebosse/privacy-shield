@@ -16,7 +16,9 @@ use windows::{
                 Dialogs::{
                     CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, CommDlgExtendedError,
                 },
-                WM_MOUSELEAVE,
+                TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TDCBF_OK_BUTTON,
+                TDF_ENABLE_HYPERLINKS, TDF_USE_HICON_MAIN, TDN_HYPERLINK_CLICKED,
+                TaskDialogIndirect, WM_MOUSELEAVE,
             },
             HiDpi::{
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
@@ -26,15 +28,17 @@ use windows::{
                 GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT,
                 TrackMouseEvent,
             },
+            Shell::ShellExecuteW,
             WindowsAndMessaging::{
                 AppendMenuW, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreatePopupMenu,
                 CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW,
                 GWLP_USERDATA, GetClientRect, GetCursorPos, GetMessageW, GetWindowLongPtrW,
                 GetWindowRect, HCURSOR, HMENU, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION,
                 HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
-                HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, KillTimer, LoadCursorW, MF_SEPARATOR,
-                MF_STRING, MINMAXINFO, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
-                SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
+                HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, KillTimer, LoadCursorW, LoadIconW,
+                MB_ICONERROR, MB_OK, MF_CHECKED, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG,
+                MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE,
+                SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
                 SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD,
                 TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP, WM_CAPTURECHANGED,
                 WM_CLOSE, WM_CONTEXTMENU, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_EXITSIZEMOVE,
@@ -45,7 +49,7 @@ use windows::{
             },
         },
     },
-    core::{PCWSTR, w},
+    core::{HRESULT, PCWSTR, w},
 };
 
 use crate::{
@@ -62,6 +66,9 @@ const COLOR_MENU_FIRST_ID: u32 = 100;
 const CUSTOM_COLOR_MENU_ID: u32 = 200;
 const CLOSE_MENU_ID: u32 = 201;
 const EXPORT_MENU_ID: u32 = 202;
+const LOCK_MENU_ID: u32 = 203;
+const ABOUT_MENU_ID: u32 = 204;
+const REPOSITORY_URL: &str = "https://github.com/vdebosse/privacy-shield";
 const WM_OPEN_PANEL_MENU: u32 = WM_APP + 1;
 const FADE_TIMER_ID: usize = 1;
 const FADE_INTERVAL_MS: u32 = 16;
@@ -74,6 +81,7 @@ struct PanelState {
     custom_colors: [COLORREF; 16],
     pressed_button: Option<PanelButton>,
     fade: ControlFade,
+    locked: bool,
 }
 
 struct ControlFade {
@@ -125,6 +133,8 @@ enum MenuCommand {
     Color(Color),
     CustomColor,
     ExportShortcut,
+    ToggleLock,
+    About,
     Close,
 }
 
@@ -153,6 +163,10 @@ fn menu_command(command_id: u32) -> Option<MenuCommand> {
         Some(MenuCommand::CustomColor)
     } else if command_id == EXPORT_MENU_ID {
         Some(MenuCommand::ExportShortcut)
+    } else if command_id == LOCK_MENU_ID {
+        Some(MenuCommand::ToggleLock)
+    } else if command_id == ABOUT_MENU_ID {
+        Some(MenuCommand::About)
     } else if command_id == CLOSE_MENU_ID {
         Some(MenuCommand::Close)
     } else {
@@ -266,6 +280,10 @@ fn hit_test(rect: RECT, x: i32, y: i32, dpi: u32) -> Option<u32> {
         (_, _, _, true) => HTBOTTOM,
         _ => HTCAPTION,
     })
+}
+
+fn panel_hit_test(rect: RECT, x: i32, y: i32, dpi: u32, locked: bool) -> Option<u32> {
+    hit_test(rect, x, y, dpi).map(|hit| if locked { HTCLIENT } else { hit })
 }
 
 fn set_minimum_track_size(info: &mut MINMAXINFO, dpi: u32) {
@@ -404,35 +422,61 @@ fn disable_control_fade(
     }
 }
 
-fn append_menu_item(menu: HMENU, id: usize, label: &str) -> windows::core::Result<()> {
-    let label: Vec<u16> = label.encode_utf16().chain([0]).collect();
-    unsafe { AppendMenuW(menu, MF_STRING, id, PCWSTR(label.as_ptr())) }
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain([0]).collect()
+}
+
+fn append_menu_item(
+    menu: HMENU,
+    id: usize,
+    label: &str,
+    checked: bool,
+) -> windows::core::Result<()> {
+    let label = wide(label);
+    let flags = if checked {
+        MF_STRING | MF_CHECKED
+    } else {
+        MF_STRING
+    };
+    unsafe { AppendMenuW(menu, flags, id, PCWSTR(label.as_ptr())) }
+}
+
+fn populate_menu(menu: HMENU, language: Language, locked: bool) -> windows::core::Result<()> {
+    for (index, label) in language.palette_names().iter().enumerate() {
+        append_menu_item(menu, (COLOR_MENU_FIRST_ID as usize) + index, label, false)?;
+    }
+    append_menu_item(
+        menu,
+        CUSTOM_COLOR_MENU_ID as usize,
+        language.custom_color_label(),
+        false,
+    )?;
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
+    append_menu_item(
+        menu,
+        EXPORT_MENU_ID as usize,
+        language.export_shortcut_label(),
+        false,
+    )?;
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
+    append_menu_item(menu, LOCK_MENU_ID as usize, language.lock_label(), locked)?;
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
+    append_menu_item(menu, ABOUT_MENU_ID as usize, language.about_label(), false)?;
+    unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
+    append_menu_item(menu, CLOSE_MENU_ID as usize, language.close_label(), false)
 }
 
 fn show_context_menu(
     window: HWND,
     language: Language,
+    locked: bool,
     x: i32,
     y: i32,
 ) -> windows::core::Result<Option<MenuCommand>> {
     let menu = unsafe { CreatePopupMenu() }?;
     let result: windows::core::Result<Option<MenuCommand>> = unsafe {
         (|| {
-            for (index, label) in language.palette_names().iter().enumerate() {
-                append_menu_item(menu, (COLOR_MENU_FIRST_ID as usize) + index, label)?;
-            }
-            append_menu_item(
-                menu,
-                CUSTOM_COLOR_MENU_ID as usize,
-                language.custom_color_label(),
-            )?;
-            append_menu_item(
-                menu,
-                EXPORT_MENU_ID as usize,
-                language.export_shortcut_label(),
-            )?;
-            AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
-            append_menu_item(menu, CLOSE_MENU_ID as usize, language.close_label())?;
+            populate_menu(menu, language, locked)?;
 
             let z_order_flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             SetWindowPos(window, Some(HWND_NOTOPMOST), 0, 0, 0, 0, z_order_flags)?;
@@ -456,6 +500,73 @@ fn show_context_menu(
         (Ok(_), Err(error)) => Err(error),
         (Ok(command), Ok(())) => Ok(command),
     }
+}
+
+unsafe extern "system" fn about_callback(
+    window: HWND,
+    notification: TASKDIALOG_NOTIFICATIONS,
+    _wparam: WPARAM,
+    _lparam: LPARAM,
+    context: isize,
+) -> HRESULT {
+    if notification == TDN_HYPERLINK_CLICKED {
+        let language = if context == 1 {
+            Language::French
+        } else {
+            Language::English
+        };
+        let url = wide(REPOSITORY_URL);
+        let result = unsafe {
+            ShellExecuteW(
+                Some(window),
+                w!("open"),
+                PCWSTR(url.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        let code = result.0 as isize;
+        if code <= 32 {
+            let message = format!("{} ({code})", language.about_link_error());
+            let text = wide(&message);
+            if unsafe {
+                MessageBoxW(
+                    Some(window),
+                    PCWSTR(text.as_ptr()),
+                    w!("Privacy Shield"),
+                    MB_OK | MB_ICONERROR,
+                )
+            }
+            .0 == 0
+            {
+                eprintln!("{message}");
+            }
+        }
+    }
+    HRESULT(0)
+}
+
+fn show_about(window: HWND, language: Language) -> windows::core::Result<()> {
+    let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }?;
+    let icon = unsafe { LoadIconW(Some(instance.into()), PCWSTR(1_usize as *const u16)) }?;
+    let title = wide(language.about_label());
+    let content = wide(&language.about_content(env!("PRIVACY_SHIELD_VERSION"), REPOSITORY_URL));
+    let config = TASKDIALOGCONFIG {
+        cbSize: mem::size_of::<TASKDIALOGCONFIG>() as u32,
+        hwndParent: window,
+        hInstance: instance.into(),
+        dwFlags: TDF_ENABLE_HYPERLINKS | TDF_USE_HICON_MAIN,
+        dwCommonButtons: TDCBF_OK_BUTTON,
+        pszWindowTitle: PCWSTR(title.as_ptr()),
+        Anonymous1: TASKDIALOGCONFIG_0 { hMainIcon: icon },
+        pszMainInstruction: w!("Privacy Shield"),
+        pszContent: PCWSTR(content.as_ptr()),
+        pfCallback: Some(about_callback),
+        lpCallbackData: if language == Language::French { 1 } else { 0 },
+        ..Default::default()
+    };
+    unsafe { TaskDialogIndirect(&config, None, None, None) }
 }
 
 fn custom_color_dialog(
@@ -539,6 +650,7 @@ pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
         custom_colors: [COLORREF(0); 16],
         pressed_button: None,
         fade: ControlFade::new(Instant::now()),
+        locked: false,
     });
     let state_ptr = (&mut *state as *mut PanelState).cast();
     mem::forget(state);
@@ -644,7 +756,11 @@ unsafe extern "system" fn window_proc(
                 let mut rect = RECT::default();
                 if GetWindowRect(window, &mut rect).is_ok() {
                     let (x, y) = screen_coordinates(lparam);
-                    if let Some(hit) = hit_test(rect, x, y, GetDpiForWindow(window).max(96)) {
+                    let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+                    let locked = !state.is_null() && (*state).locked;
+                    if let Some(hit) =
+                        panel_hit_test(rect, x, y, GetDpiForWindow(window).max(96), locked)
+                    {
                         return LRESULT(hit as isize);
                     }
                 }
@@ -773,7 +889,8 @@ unsafe extern "system" fn window_proc(
                     report_error(language.menu_error());
                     return LRESULT(0);
                 }
-                let menu_result = show_context_menu(window, language, point.x, point.y);
+                let menu_result =
+                    show_context_menu(window, language, (*state).locked, point.x, point.y);
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
                 if state.is_null() {
                     return LRESULT(0);
@@ -817,6 +934,14 @@ unsafe extern "system" fn window_proc(
                             Err(error) => {
                                 report_error(&format!("{} ({error})", language.shortcut_error()))
                             }
+                        }
+                    }
+                    Ok(Some(MenuCommand::ToggleLock)) => {
+                        (*state).locked = !(*state).locked;
+                    }
+                    Ok(Some(MenuCommand::About)) => {
+                        if let Err(error) = show_about(window, language) {
+                            report_error(&format!("{} ({error})", language.about_error()));
                         }
                     }
                     Ok(Some(MenuCommand::Close)) => {
@@ -891,11 +1016,37 @@ unsafe extern "system" fn window_proc(
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EndMenu, KillTimer, PM_REMOVE, PeekMessageW, SetTimer, WM_NCRBUTTONUP, WM_RBUTTONUP,
+    use windows::{
+        Win32::{
+            System::LibraryLoader::GetProcAddress,
+            UI::{
+                Shell::DLLVERSIONINFO,
+                WindowsAndMessaging::{
+                    EndMenu, GetMenuItemCount, GetMenuItemID, GetMenuState, MF_BYPOSITION,
+                    PM_REMOVE, PeekMessageW, WM_NCRBUTTONUP, WM_RBUTTONUP,
+                },
+            },
+        },
+        core::s,
     };
 
     static MENU_TIMEOUT: AtomicBool = AtomicBool::new(false);
+
+    #[test]
+    fn task_dialog_common_controls_are_activated() -> windows::core::Result<()> {
+        let module = unsafe { GetModuleHandleW(w!("comctl32.dll")) }?;
+        let address = unsafe { GetProcAddress(module, s!("DllGetVersion")) }
+            .expect("common controls must export DllGetVersion");
+        let dll_get_version: unsafe extern "system" fn(*mut DLLVERSIONINFO) -> HRESULT =
+            unsafe { mem::transmute(address) };
+        let mut info = DLLVERSIONINFO {
+            cbSize: mem::size_of::<DLLVERSIONINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe { dll_get_version(&mut info) }.ok()?;
+        assert!(info.dwMajorVersion >= 6, "common controls v6 is required");
+        Ok(())
+    }
 
     unsafe extern "system" fn cancel_unexpected_menu(
         _window: HWND,
@@ -927,6 +1078,7 @@ mod tests {
                 custom_colors: [COLORREF(0); 16],
                 pressed_button: Some(PanelButton::Menu),
                 fade: ControlFade::new(Instant::now()),
+                locked: false,
             });
             let window = CreateWindowExW(
                 Default::default(),
@@ -1029,8 +1181,53 @@ mod tests {
             menu_command(EXPORT_MENU_ID),
             Some(MenuCommand::ExportShortcut)
         );
+        assert_eq!(menu_command(LOCK_MENU_ID), Some(MenuCommand::ToggleLock));
+        assert_eq!(menu_command(ABOUT_MENU_ID), Some(MenuCommand::About));
         assert_eq!(menu_command(CLOSE_MENU_ID), Some(MenuCommand::Close));
         assert_eq!(menu_command(0), None);
+    }
+
+    #[test]
+    fn menu_groups_commands_and_marks_locked_state() -> windows::core::Result<()> {
+        let expected = [
+            100,
+            101,
+            102,
+            103,
+            104,
+            105,
+            CUSTOM_COLOR_MENU_ID,
+            0,
+            EXPORT_MENU_ID,
+            0,
+            LOCK_MENU_ID,
+            0,
+            ABOUT_MENU_ID,
+            0,
+            CLOSE_MENU_ID,
+        ];
+        for locked in [false, true] {
+            let menu = unsafe { CreatePopupMenu() }?;
+            populate_menu(menu, Language::English, locked)?;
+            assert_eq!(
+                unsafe { GetMenuItemCount(Some(menu)) },
+                expected.len() as i32
+            );
+            for (position, id) in expected.into_iter().enumerate() {
+                assert_eq!(unsafe { GetMenuItemID(menu, position as i32) }, id);
+                if id == 0 {
+                    assert_ne!(
+                        unsafe { GetMenuState(menu, position as u32, MF_BYPOSITION) }
+                            & MF_SEPARATOR.0,
+                        0
+                    );
+                }
+            }
+            let lock_state = unsafe { GetMenuState(menu, 10, MF_BYPOSITION) };
+            assert_eq!(lock_state & MF_CHECKED.0 != 0, locked);
+            unsafe { DestroyMenu(menu) }?;
+        }
+        Ok(())
     }
 
     #[test]
@@ -1090,6 +1287,36 @@ mod tests {
         assert_eq!(hit_test(rect, -101, 0, 96), None);
         assert_eq!(hit_test(rect, 100, 0, 96), None);
         assert_eq!(hit_test(rect, 0, 150, 96), None);
+    }
+
+    #[test]
+    fn geometry_lock_blocks_drag_and_resize_but_keeps_buttons_interactive() {
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: 300,
+            bottom: 200,
+        };
+        for (x, y) in [
+            (0, 0),
+            (150, 0),
+            (299, 0),
+            (0, 100),
+            (299, 100),
+            (0, 199),
+            (150, 199),
+            (299, 199),
+            (150, 100),
+            (210, 15),
+            (270, 15),
+        ] {
+            assert_eq!(panel_hit_test(rect, x, y, 96, true), Some(HTCLIENT));
+        }
+        assert_eq!(panel_hit_test(rect, 150, 100, 96, false), Some(HTCAPTION));
+        assert_eq!(panel_hit_test(rect, 0, 100, 96, false), Some(HTLEFT));
+        assert_eq!(panel_hit_test(rect, -1, 100, 96, true), None);
+        assert_eq!(button_at(300, 210, 15, 96), Some(PanelButton::Menu));
+        assert_eq!(button_at(300, 270, 15, 96), Some(PanelButton::Close));
     }
 
     #[test]

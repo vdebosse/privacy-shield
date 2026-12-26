@@ -47,6 +47,8 @@ on the screen-sharing or recording software.
   user's Windows display language.
 - Provide an illustrated English and French user manual in the repository's
   GitHub Wiki.
+- Let each panel lock its position and size, and provide application details
+  and clearly grouped commands in its menu.
 - Keep multiple launches independent and work across the virtual desktop,
   including mixed-DPI monitors and monitors positioned to the left or above the
   primary monitor.
@@ -245,6 +247,17 @@ arguments; there is no automatic saved configuration.
   Check screenshots for sensitive content and suitability before publication;
   do not publish personal or sensitive screen content. Keep both versions
   current as behavior changes, and link to the published manual from the README.
+- **Lock panel geometry (UC-12):** a menu toggle locks or unlocks the current
+  panel's position and size. Each new panel starts unlocked. While locked,
+  pointer input cannot move or resize it and does not pass through to underlying
+  windows; the menu and close controls remain usable. Other panel instances are
+  unaffected, and an exported shortcut starts a new unlocked panel.
+- **About (UC-13):** the panel menu opens a localized About dialog showing the
+  application icon, title, actual embedded build version, author Vincent DEBOSSE,
+  and an actionable link to the GitHub repository. Opening the link or dialog
+  must report failures without closing or changing the panel.
+- **Menu grouping (UC-14):** separators divide the color choices, shortcut
+  export, lock toggle, About, and Close commands into clear groups.
 - **Multi-monitor:** allow normal virtual-desktop coordinates, including
   negative x/y values. Per-Monitor V2 awareness keeps geometry expressed in
   physical pixels.
@@ -276,7 +289,7 @@ arguments; there is no automatic saved configuration.
 | M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
 | M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
 | M5 — Shortcut export | Export the current panel as a Windows shortcut using the button-opened menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
-| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-11 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
+| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-14 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
 
 ## 9. Brand
 
@@ -301,6 +314,8 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Use the Windows common-controls task dialog with the embedded application icon and build version for About; activate common-controls v6 through an application manifest. | Provides a native actionable repository link without a new dependency or a second version source. |
+| 2026-12-26 | Add UC-12–UC-14 and PS-11 for per-panel geometry locking, an About dialog, and grouped menu commands. While locked, retain menu/close access and block rather than pass through pointer input. | The owner requested these features and selected geometry-only locking to keep the toggle accessible. |
 | 2026-12-26 | Implement control fading over 200 ms between 20% and 65% contrast, using native pointer tracking and a timer only during transitions. | Provides a visible silhouette and reversible hover feedback without changing panel opacity or continuously polling. |
 | 2026-12-26 | Localize malformed shortcut save-path errors and validate language selection without changing the owner's Windows settings. | PS-08 requires application-owned errors in English and French; live language-switch checks require owner validation. |
 | 2026-12-26 | Add UC-11 and PS-10 for an illustrated English/French user manual in the repository's GitHub Wiki. | The owner requested bilingual wiki documentation and supplied example screenshots. |
@@ -490,6 +505,18 @@ tests and two resource integration tests, and the locked release build
 succeeded. The owner validated the visual and interaction checks, including
 touch. No synthetic screenshots were captured for that owner-run validation.
 
+PS-11 is complete. Per-panel geometry locking, grouped menu commands, and
+the localized About dialog are implemented alongside the validated PS-09 fade
+work. `cargo fmt --all -- --check` and `git diff --check` passed;
+`cargo test --locked --target x86_64-pc-windows-msvc` passed 31 unit and
+three integration tests, including the executable manifest and active
+common-controls version. A separate version-resource test passed with
+`PRIVACY_SHIELD_BUILD_VERSION=0.3.123`; the locked Windows release build
+succeeded. The local release is `0.3.0`. The owner reported that the requested
+menu, lock, About, repository-link, and fade-regression validation passed.
+No PS-11 UI screenshots were captured during the owner-run validation. The
+owner authorized committing PS-11 after PS-09; pushing remains unauthorized.
+
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
@@ -499,11 +526,12 @@ touch. No synthetic screenshots were captured for that owner-run validation.
 | PS-03 | DONE | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover all hit zones, signed coordinates, and minimum size; the owner requested the completed work be pushed. |
 | PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
 | PS-05 | DONE | Export current panel configuration as a Windows shortcut through the menu and a native Save dialog. | UC-08; UC-02, UC-07 | Round-trip and failed-save tests passed; the owner validated shortcut launch, cancellation, and overwrite confirmation. |
-| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-11; all NFRs | After PS-09 and PS-10, verify acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-14; all NFRs | After PS-09, PS-10, and PS-11, verify acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | DONE | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Runs 10 and 11 passed and published `v0.3.10` and `v0.3.11`; the owner validated both downloads and the version for run 10. |
 | PS-08 | IN PROGRESS | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Automated language-selection and CLI tests pass; the owner validated English and French. Windows required signing out, so an already-open panel across an in-session language switch remains unverified. |
 | PS-09 | DONE | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Automated fade and contrast tests pass; the owner validated pointer transitions, light/dark colors, opacity, interactions, and touch. |
 | PS-10 | TODO | Prepare and publish illustrated English and French user manuals in the GitHub Wiki. | UC-11 | Review the supplied images for suitability and sensitive content, draft equivalent manuals, obtain owner approval before publishing, then verify both wiki versions, language navigation, image and README links, and owner validation. |
+| PS-11 | DONE | Add per-panel geometry lock, About dialog, and grouped menu commands. | UC-12–UC-14; UC-03–UC-10 | Automated tests and release build passed; the owner validated the requested behavior and authorized committing it. |
 
 Status semantics:
 
@@ -529,6 +557,7 @@ Privacy Shield/
   VERSION                      milestone version baseline for CI releases
   icon.png, icon.ico           supplied artwork and multi-resolution Windows icon
   privacy-shield.rc            Windows executable icon resource
+  privacy-shield.manifest      Windows common-controls activation
   build.rs                     compiles the resource into the executable
   .github/workflows/           Windows build, test, and release workflow
   docs/

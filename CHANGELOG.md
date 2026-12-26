@@ -10,6 +10,12 @@ for all published builds.
 ### Added
 
 - Fade panel controls between subtle silhouettes and their hover appearance.
+- Add a per-panel position and size lock, unlocked on launch.
+- Add an About dialog with application details and a repository link.
+
+### Changed
+
+- Group color, export, lock, About, and close menu commands with separators.
 
 ## [0.3.12] - 2026-12-26
 

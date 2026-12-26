@@ -56,6 +56,44 @@ impl Language {
         }
     }
 
+    pub fn lock_label(self) -> &'static str {
+        match self {
+            Self::English => "Lock Position and Size",
+            Self::French => "Verrouiller la position et la taille",
+        }
+    }
+
+    pub fn about_label(self) -> &'static str {
+        match self {
+            Self::English => "About...",
+            Self::French => "À propos...",
+        }
+    }
+
+    pub fn about_content(self, version: &str, repository: &str) -> String {
+        let author = match self {
+            Self::English => "Author",
+            Self::French => "Auteur",
+        };
+        format!(
+            "Version: {version}\n{author}: Vincent DEBOSSE\n\n<a href=\"{repository}\">{repository}</a>"
+        )
+    }
+
+    pub fn about_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not open the About dialog.",
+            Self::French => "Impossible d'ouvrir la boîte de dialogue À propos.",
+        }
+    }
+
+    pub fn about_link_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not open the repository link.",
+            Self::French => "Impossible d'ouvrir le lien du dépôt.",
+        }
+    }
+
     pub fn shortcut_filter(self) -> &'static str {
         match self {
             Self::English => "Windows shortcuts (*.lnk)",
@@ -249,5 +287,25 @@ mod tests {
             Language::French.export_shortcut_label(),
             "Exporter le raccourci..."
         );
+        assert_eq!(Language::English.lock_label(), "Lock Position and Size");
+        assert_eq!(
+            Language::French.lock_label(),
+            "Verrouiller la position et la taille"
+        );
+        assert_eq!(Language::English.about_label(), "About...");
+        assert_eq!(Language::French.about_label(), "À propos...");
+    }
+
+    #[test]
+    fn about_text_includes_version_author_and_repository_in_both_languages() {
+        let url = "https://github.com/vdebosse/privacy-shield";
+        for (language, author_label) in
+            [(Language::English, "Author"), (Language::French, "Auteur")]
+        {
+            let content = language.about_content("1.2.34", url);
+            assert!(content.contains("Version: 1.2.34"));
+            assert!(content.contains(&format!("{author_label}: Vincent DEBOSSE")));
+            assert!(content.contains(&format!("<a href=\"{url}\">{url}</a>")));
+        }
     }
 }

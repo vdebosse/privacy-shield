@@ -20,6 +20,10 @@ your capture setup before relying on an overlay.
   dialog. Right-clicking the panel does not open the menu.
 - Menu and close controls brighten when the pointer enters the panel and fade
   back to visible silhouettes when it leaves.
+- Toggle **Lock Position and Size** in the menu to prevent moving or resizing
+  that panel. The menu and close controls remain usable; new panels start
+  unlocked, including those opened from shortcuts.
+- Open **About...** from the menu to see the version, author, and repository link.
 - Close a panel using its `X` button or the menu. Escape and Alt+F4 do not
   target the non-activating panel.
 - Export a Windows shortcut from the `...` menu to recreate that panel's

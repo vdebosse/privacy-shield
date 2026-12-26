@@ -24,6 +24,7 @@ fn parse_version(version: &str) -> [u16; 3] {
 fn main() {
     println!("cargo:rerun-if-changed=icon.ico");
     println!("cargo:rerun-if-changed=privacy-shield.rc");
+    println!("cargo:rerun-if-changed=privacy-shield.manifest");
     println!("cargo:rerun-if-changed=VERSION");
     println!("cargo:rerun-if-env-changed=PRIVACY_SHIELD_BUILD_VERSION");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
