@@ -27,6 +27,7 @@ for all published builds.
 ### Fixed
 
 - Handle window-message failures and release panel state when window creation fails.
+- Initialize the release checkout with SHA-256 to support the repository's Git format.
 
 ## [0.3.12] - 2026-12-26
 

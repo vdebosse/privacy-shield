@@ -322,6 +322,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Set `GIT_DEFAULT_HASH=sha256` for the release job checkout as well as the build job checkout. | Release run 52025021320 failed to fetch this SHA-256 repository because the added checkout initialized a SHA-1 repository. |
 | 2026-12-27 | Align the README with current usage and release behavior, and correct the stale CLI minimum-size statement. | The owner requested README synchronization; the parser accepts positive sizes and the window enlarges them to fit its controls. |
 | 2026-12-27 | Remove the example images from the main repository and maintain the published illustrations in the Wiki. | The owner requested removing duplicate examples and approved deleting the older cropped image that was not published. |
 | 2026-12-27 | Use the `CHANGELOG.md` Unreleased section as the GitHub Release notes instead of `--generate-notes`. | The owner reported that automatic branch-comparison links replace the literal release changelog. |
@@ -381,6 +382,14 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+Release workflow repair: run 52025021320 passed
+build, tests, scan, and packaging, but the release checkout failed before
+creating a tag or release. The release checkout now uses the existing SHA-256
+initialization setting. A PowerShell check confirms both checkouts specify it;
+an isolated SHA-256 Git initialization and fetch of HEAD passed, as did
+`git diff --check`. The owner validated the fix and authorized commit and push;
+the subsequent workflow run must verify the complete publishing workflow.
 
 README synchronization updates usage, localization, CLI fallback, and release
 notes to reflect the current project. The stale CLI minimum-size statement was
