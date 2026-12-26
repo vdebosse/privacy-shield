@@ -41,13 +41,6 @@ impl Language {
         }
     }
 
-    pub fn panel_unavailable(self) -> &'static str {
-        match self {
-            Self::English => "The panel is not available in this development build.",
-            Self::French => "Le panneau n'est pas disponible dans cette version de développement.",
-        }
-    }
-
     pub fn help(self) -> &'static str {
         match self {
             Self::English => {

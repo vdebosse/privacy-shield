@@ -130,6 +130,10 @@ window/menu lifecycle; use RAII wrappers where practical.
 - GitHub Actions tests and builds the x64 MSVC target and publishes both the
   executable and a ZIP on successful `main` pushes. CI artifacts are also
   available for pull requests and manually triggered runs.
+- The Windows workflow runs the SonarQube scan after the release build using
+  project key `privacy-shield`; `SONAR_TOKEN` is supplied by the GitHub secret.
+  Fork pull requests skip the scan because repository secrets are unavailable
+  to them.
 - `VERSION` stores a `MAJOR.MINOR.0` baseline. After a milestone is accepted,
   increment the minor component in that file and keep the major component
   unchanged. Each new workflow run uses its run number as the patch component:
@@ -262,6 +266,9 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Run the SonarQube scan after the Windows release build, use project key `privacy-shield` and the configured server URL, and skip fork pull requests. | The owner requested CI analysis; fork PRs do not receive the repository token, so scanning those PRs would fail and must not expose the secret. |
+| 2026-12-26 | Set the panel window class cursor to the standard Windows arrow by default. | The owner requested a normal cursor now; PS-03 can later add native move and resize cursors through hit-testing. |
+| 2026-12-26 | Implement PS-02 with a native `WS_POPUP` window, `WS_EX_TOPMOST` and `WS_EX_TOOLWINDOW`, Per-Monitor V2 awareness, and GDI solid-color painting. | The window module keeps PS-02 scoped to native panel initialization and painting while PS-03 owns manipulation and PS-04 owns lifecycle/menu behavior. |
 | 2026-12-26 | Accept PS-01 and advance `VERSION` and the Cargo package to `0.1.0`. | The owner explicitly validated PS-01 and requested its commit; the agreed milestone scheme increments the minor version. |
 | 2026-12-26 | Embed executable file and product version metadata using `VERSION` locally and the generated build version in CI; reject components above the Windows 16-bit limit. | The owner requested populated Explorer Details fields and the current build version without silent truncation. |
 | 2026-12-26 | Embed a multi-resolution Windows icon derived from `icon.png` in the executable during the Rust build. | The owner reported that the executable is missing the supplied icon; embedding it keeps the executable portable. |
@@ -278,9 +285,11 @@ first.
 
 ## 12. Progress
 
-Current state: PS-01 is accepted on `feat-ps-01-cli`. The Cargo
-project implements CLI parsing, localized help/errors, and console/dialog
-output. Normal launches report that the panel is unavailable until PS-02.
+Current state: PS-01 was validated and merged to `main` in PR #1
+(`85c11bb`); its remote feature branch has been deleted. This working copy
+is now on `feat/ps-02-panel`, based on `origin/main`, with uncommitted PS-02 and
+SonarQube changes. The Cargo project implements CLI parsing, localized
+help/errors, and console/dialog output.
 The supplied icon is embedded in the executable at seven sizes from 16 to 256
 pixels using the checked-in `icon.ico` and a Windows resource build step.
 `cargo fmt --all -- --check` passed, and
@@ -298,19 +307,33 @@ the help dialog's appearance, not milestone acceptance. English and French
 language selection and help text have unit tests; English dialog display has
 not been manually verified.
 
-The owner validated PS-01 and the executable version details; the actual
-GitHub Actions run remains unverified.
+The owner validated PS-01 and the executable version details. PR #1 is merged;
+the actual GitHub Actions build and release run remains unverified.
 
-Next: begin PS-02 when authorized. A real GitHub
-Actions build and release remain unverified. The code graph now indexes Rust
-symbols; `update`, symbol queries, and Rust outlines have been verified.
+PS-02 is now in progress: the native Win32 panel module enables Per-Monitor V2,
+creates a borderless topmost tool window, paints the configured solid color,
+and shows the standard arrow cursor by default. The implementation builds and
+ten unit tests plus one icon test and one version test pass. A release executable
+smoke launch with `--x -100 --y 100 --width 400
+--height 250 --color Red` remained responsive for 1.5 seconds. Manual owner checks
+for default/configured bounds, paint, topmost
+behavior, taskbar omission, the default arrow cursor, and independent launches
+remain required. The arrow-cursor release build is at
+`target/arrow-cursor-build/x86_64-pc-windows-msvc/release/PrivacyShield.exe`;
+the default release executable was in use and could not be overwritten.
+
+Next: complete PS-02 manual validation or address owner feedback. A real GitHub
+Actions build, release, and SonarQube scan remain unverified; the workflow scan
+step requires the GitHub `SONAR_TOKEN` secret and access to the configured
+server. The code graph now indexes Rust symbols; `update`, symbol queries, and
+Rust outlines have been verified.
 
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
 |---|---|---|---|---|
 | PS-01 | DONE | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config, CLI parsing, and localized help/errors. | UC-02, UC-09; standalone, compact, startup, DPI NFRs | Defaults and supported options parse; invalid fields use defaults with one concise localized error; localized help, console ANSI, no-console error/help OK dialogs and help exit are tested; the Windows release builds and the owner validated PS-01. English dialog display has not been manually verified. |
-| PS-02 | TODO | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Default/configured panel appears at the requested physical-pixel geometry and color; no unwanted taskbar button or chrome. |
+| PS-02 | IN PROGRESS | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Default/configured panel appears at the requested physical-pixel geometry and color; no unwanted taskbar button or chrome. |
 | PS-03 | TODO | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Manual checks pass for move, all resize zones, 20×20 minimum, mixed DPI, and negative virtual-desktop coordinates. |
 | PS-04 | TODO | Implement palette, native custom color dialog, close commands, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Color changes do not move/close the panel; each close affects only its own instance; two or more panels coexist independently. |
 | PS-05 | TODO | Export current panel configuration as a Windows shortcut through the context menu and a native Save dialog. | UC-08; UC-02, UC-07 | Test round-trip of moved/resized panels with custom colors and negative coordinates; verify paths with spaces/Unicode, independent launch, cancel, overwrite confirmation, and error reporting. |

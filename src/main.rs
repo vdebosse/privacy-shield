@@ -3,6 +3,7 @@
 mod config;
 mod locale;
 mod output;
+mod window;
 
 use std::process::ExitCode;
 
@@ -25,17 +26,11 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         },
-        Command::Run {
-            config: _config,
-            has_errors,
-        } => {
+        Command::Run { config, has_errors } => {
             if has_errors && output::show(language.invalid_arguments(), true, false).is_err() {
                 return ExitCode::FAILURE;
             }
-            if output::show(language.panel_unavailable(), true, false).is_err() {
-                return ExitCode::FAILURE;
-            }
-            ExitCode::FAILURE
+            window::run(config)
         }
     }
 }
