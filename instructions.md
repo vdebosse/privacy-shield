@@ -59,8 +59,9 @@ on the screen-sharing or recording software.
   guaranteeing what a particular recording/sharing product captures.
 - Cross-platform support, a service, IPC, a single-instance coordinator, or
   automatic persistence of panel layouts.
-- Transparency, rounded corners, animated effects, profiles, tray controls,
-  global hotkeys, or a full settings window.
+- Panel transparency, rounded corners, animated effects other than the control
+  fade in UC-10, profiles, tray controls, global hotkeys, or a full settings
+  window.
 - An installer, auto-updater, code-signing pipeline, or x86 release.
 
 ## 3. Key decisions
@@ -219,6 +220,17 @@ arguments; there is no automatic saved configuration.
   already-running panels retain their language until restarted.
   CLI flags and accepted English color names remain unchanged in both
   languages so scripts and exported shortcuts remain compatible.
+- **Control visibility (UC-10):** a person using a mouse or touch screen needs
+  to find the menu and close controls without distracting from the panel.
+  When no pointer is over the panel, both controls remain visible as subtle
+  silhouettes. Moving a pointer onto the panel smoothly brightens them;
+  leaving smoothly fades them back to the silhouette. They never disappear
+  completely and remain tappable without a prior hover. Their contrast must
+  remain discernible against light and dark panel colors. The transition affects
+  only the controls: the panel remains opaque and non-activating, and moving,
+  resizing, right-clicking, and the controls' existing actions keep working.
+  If the pointer re-enters during a fade-out or leaves during a fade-in, the
+  transition reverses smoothly.
 - **Multi-monitor:** allow normal virtual-desktop coordinates, including
   negative x/y values. Per-Monitor V2 awareness keeps geometry expressed in
   physical pixels.
@@ -250,7 +262,7 @@ arguments; there is no automatic saved configuration.
 | M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
 | M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
 | M5 — Shortcut export | Export the current panel as a Windows shortcut using the right-click menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
-| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-09 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
+| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-10 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
 
 ## 9. Brand
 
@@ -275,6 +287,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Add UC-10 and PS-09 for controls that brighten on pointer entry and fade to a visible silhouette on exit. | The owner requested less distracting controls while retaining discoverability and touch access. |
 | 2026-12-26 | Accept PS-04 and advance `VERSION` and the Cargo package to `0.2.0`. | The owner validated the controls, palette, custom-color accept/cancel, and independent close, then authorized commit and push. |
 | 2026-12-26 | Add top-right menu and close controls, and enlarge positive CLI dimensions smaller than the controls' minimum. | The owner requested touch-friendly alternatives to right-click and chose to clamp existing small panel sizes. |
 | 2026-12-26 | Preserve `WS_EX_NOACTIVATE` for PS-04 and provide Close through the context menu; document that Escape and Alt+F4 cannot reliably target a non-activating panel. | The owner chose to preserve non-activation rather than divert keyboard focus to the overlay. |
@@ -372,6 +385,9 @@ owner confirmed that the requested control validation checks passed and
 authorized committing and pushing PS-04. The next milestone is PS-05 shortcut
 export.
 
+UC-10 / PS-09 is planned, not implemented. Complete it before PS-06 final
+acceptance; it must not alter the panel's opacity or disable touch controls.
+
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
@@ -381,9 +397,10 @@ export.
 | PS-03 | DONE | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover all hit zones, signed coordinates, and minimum size; the owner requested the completed work be pushed. |
 | PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
 | PS-05 | TODO | Export current panel configuration as a Windows shortcut through the context menu and a native Save dialog. | UC-08; UC-02, UC-07 | Test round-trip of moved/resized panels with custom colors and negative coordinates; verify paths with spaces/Unicode, independent launch, cancel, overwrite confirmation, and error reporting. |
-| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-09; all NFRs | Standalone `.exe` acceptance is verified; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-10; all NFRs | After PS-09, verify standalone `.exe` acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | IN PROGRESS | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Workflow syntax and synthetic version/package/release checks pass; after M1, verify an actual GitHub run, both downloadable release assets, version increments, and owner validation. |
 | PS-08 | TODO | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Test English, French variants, unsupported languages and detection failure; verify translated menus/errors, stable CLI syntax, and launch-time language changes on Windows. |
+| PS-09 | TODO | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Test pointer entry/exit and transition reversal, light/dark colors, touch activation without hover, and unchanged opacity, move/resize and menu/close behavior. Obtain owner visual validation before final release acceptance. |
 
 Status semantics:
 
