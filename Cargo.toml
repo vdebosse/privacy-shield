@@ -1,6 +1,6 @@
 [package]
 name = "privacy-shield"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [[bin]]
@@ -18,6 +18,8 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

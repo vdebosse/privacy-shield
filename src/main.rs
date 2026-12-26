@@ -30,7 +30,7 @@ fn main() -> ExitCode {
             if has_errors && output::show(language.invalid_arguments(), true, false).is_err() {
                 return ExitCode::FAILURE;
             }
-            window::run(config)
+            window::run(config, language)
         }
     }
 }

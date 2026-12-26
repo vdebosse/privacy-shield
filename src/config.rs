@@ -7,6 +7,57 @@ pub struct Color {
     pub blue: u8,
 }
 
+pub const NAMED_COLORS: [(&str, Color); 6] = [
+    (
+        "Black",
+        Color {
+            red: 0,
+            green: 0,
+            blue: 0,
+        },
+    ),
+    (
+        "Dark Gray",
+        Color {
+            red: 0x40,
+            green: 0x40,
+            blue: 0x40,
+        },
+    ),
+    (
+        "White",
+        Color {
+            red: 0xff,
+            green: 0xff,
+            blue: 0xff,
+        },
+    ),
+    (
+        "Navy",
+        Color {
+            red: 0,
+            green: 0,
+            blue: 0x80,
+        },
+    ),
+    (
+        "Green",
+        Color {
+            red: 0,
+            green: 0x80,
+            blue: 0,
+        },
+    ),
+    (
+        "Red",
+        Color {
+            red: 0xff,
+            green: 0,
+            blue: 0,
+        },
+    ),
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ShieldConfig {
     pub x: i32,
@@ -104,30 +155,22 @@ fn parse_integer(value: &str) -> Option<i32> {
 }
 
 fn parse_dimension(value: &str) -> Option<i32> {
-    parse_integer(value).filter(|dimension| *dimension >= 20)
+    parse_integer(value).filter(|dimension| *dimension > 0)
 }
 
 fn parse_color(value: &str) -> Option<Color> {
-    let named = [
-        ("Black", 0x000000),
-        ("Dark Gray", 0x404040),
-        ("White", 0xffffff),
-        ("Navy", 0x000080),
-        ("Green", 0x008000),
-        ("Red", 0xff0000),
-    ];
-    let rgb = if let Some((_, rgb)) = named
+    if let Some((_, color)) = NAMED_COLORS
         .iter()
         .find(|(name, _)| value.eq_ignore_ascii_case(name))
     {
-        *rgb
-    } else {
-        let bytes = value.as_bytes();
-        if bytes.len() != 7 || bytes[0] != b'#' || !bytes[1..].iter().all(u8::is_ascii_hexdigit) {
-            return None;
-        }
-        u32::from_str_radix(&value[1..], 16).ok()?
-    };
+        return Some(*color);
+    }
+
+    let bytes = value.as_bytes();
+    if bytes.len() != 7 || bytes[0] != b'#' || !bytes[1..].iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    let rgb = u32::from_str_radix(&value[1..], 16).ok()?;
     Some(Color {
         red: (rgb >> 16) as u8,
         green: (rgb >> 8) as u8,
@@ -194,6 +237,9 @@ mod tests {
     #[test]
     fn defaults_and_configured_geometry_are_parsed() {
         assert_eq!(run(&[]), (ShieldConfig::default(), false));
+        let (small, errors) = run(&["--width=1", "--height=19"]);
+        assert!(!errors);
+        assert_eq!((small.width, small.height), (1, 19));
         let (config, errors) = run(&[
             "--x",
             "-100",
@@ -237,6 +283,9 @@ mod tests {
         for color in ["black", "DARK GRAY", "white", "navy", "green", "red"] {
             assert!(!run(&["--color", color]).1, "{color}");
         }
+        for (name, color) in NAMED_COLORS {
+            assert_eq!(parse_color(name), Some(color));
+        }
     }
 
     #[test]
@@ -247,7 +296,7 @@ mod tests {
             "--x=no",
             "--y",
             "--width",
-            "19",
+            "0",
             "--height=30",
             "--color=#nope00",
             "--unknown",

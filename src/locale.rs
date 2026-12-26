@@ -21,6 +21,62 @@ pub fn windows_language() -> Option<Language> {
 }
 
 impl Language {
+    pub fn palette_names(self) -> [&'static str; 6] {
+        match self {
+            Self::English => ["Black", "Dark Gray", "White", "Navy", "Green", "Red"],
+            Self::French => [
+                "Noir",
+                "Gris foncé",
+                "Blanc",
+                "Bleu marine",
+                "Vert",
+                "Rouge",
+            ],
+        }
+    }
+
+    pub fn custom_color_label(self) -> &'static str {
+        match self {
+            Self::English => "Custom Color...",
+            Self::French => "Couleur personnalisée...",
+        }
+    }
+
+    pub fn close_label(self) -> &'static str {
+        match self {
+            Self::English => "Close",
+            Self::French => "Fermer",
+        }
+    }
+
+    pub fn menu_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not open or display the panel menu.",
+            Self::French => "Impossible d'ouvrir ou d'afficher le menu du panneau.",
+        }
+    }
+
+    pub fn custom_color_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not open the custom color dialog.",
+            Self::French => "Impossible d'ouvrir la boîte de dialogue de couleur personnalisée.",
+        }
+    }
+
+    pub fn close_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not close the panel.",
+            Self::French => "Impossible de fermer le panneau.",
+        }
+    }
+
+    pub fn repaint_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not repaint the panel.",
+            Self::French => "Impossible de repeindre le panneau.",
+        }
+    }
+
     pub fn invalid_arguments(self) -> &'static str {
         match self {
             Self::English => {
@@ -53,8 +109,8 @@ Options:
   --help                  Show this help and exit
   --x VALUE               Horizontal position in pixels
   --y VALUE               Vertical position in pixels
-  --w, --width VALUE      Width in pixels (minimum 20)
-  --h, --height VALUE     Height in pixels (minimum 20)
+  --w, --width VALUE      Width in pixels (enlarged if too small for controls)
+  --h, --height VALUE     Height in pixels (enlarged if too small for controls)
   --color VALUE           #RRGGBB or Black, Dark Gray, White, Navy, Green, Red
 
 Values can also be supplied as --option=value.
@@ -75,8 +131,8 @@ Options :
   --help                  Afficher cette aide et quitter
   --x VALEUR              Position horizontale en pixels
   --y VALEUR              Position verticale en pixels
-  --w, --width VALEUR     Largeur en pixels (minimum 20)
-  --h, --height VALEUR    Hauteur en pixels (minimum 20)
+  --w, --width VALEUR     Largeur en pixels (agrandie si nécessaire)
+  --h, --height VALEUR    Hauteur en pixels (agrandie si nécessaire)
   --color VALEUR          #RRGGBB ou Black, Dark Gray, White, Navy, Green, Red
 
 Les valeurs peuvent aussi être indiquées avec --option=valeur.
@@ -117,5 +173,31 @@ mod tests {
         }
         assert!(Language::French.help().contains("Exemples"));
         assert!(Language::English.help().contains("Examples"));
+    }
+
+    #[test]
+    fn context_menu_labels_are_localized() {
+        assert_eq!(
+            Language::English.palette_names(),
+            ["Black", "Dark Gray", "White", "Navy", "Green", "Red"]
+        );
+        assert_eq!(
+            Language::French.palette_names(),
+            [
+                "Noir",
+                "Gris foncé",
+                "Blanc",
+                "Bleu marine",
+                "Vert",
+                "Rouge"
+            ]
+        );
+        assert_eq!(Language::English.custom_color_label(), "Custom Color...");
+        assert_eq!(
+            Language::French.custom_color_label(),
+            "Couleur personnalisée..."
+        );
+        assert_eq!(Language::English.close_label(), "Close");
+        assert_eq!(Language::French.close_label(), "Fermer");
     }
 }

@@ -38,7 +38,8 @@ your capture setup before relying on an overlay.
 
 The planned default panel is positioned at `(100, 100)`, measures 300 by 200
 pixels, and uses the color `#1E1E1E`. Coordinates and dimensions are physical
-desktop pixels; the minimum panel size is 20 by 20 pixels.
+desktop pixels; panels smaller than the on-screen controls are enlarged to fit
+them (104 by 56 pixels at 100% scaling).
 
 | Option | Meaning |
 |---|---|
@@ -122,7 +123,7 @@ Successful pushes to `main` will also publish both files in a GitHub Release;
 pull requests and manual runs do not publish releases. An actual GitHub build
 and release have not yet been verified.
 
-The tracked [VERSION](VERSION) file is `0.1.0` following M1 acceptance. After
+The tracked [VERSION](VERSION) file is `0.2.0` following PS-04 acceptance. After
 each milestone is accepted, increment its minor component while keeping the
 major unchanged.
 The workflow replaces the final `0` with its run number, so baseline `0.1.0`

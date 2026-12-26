@@ -70,7 +70,7 @@ on the screen-sharing or recording software.
 | Language and native UI | Rust with the `windows` (`windows-rs`) crate and direct Win32 APIs | The source specification recommends Rust as a compact, memory-safe alternative to raw C/C++; direct Win32 avoids a heavyweight UI runtime. |
 | CLI implementation | Parse arguments with the Rust standard library; do not add a CLI framework for v1 | The option set is small and avoiding an extra dependency supports the compact standalone goal. |
 | Default panel | `x=100`, `y=100`, `width=300`, `height=200`, color `#1E1E1E` | Size and color follow the examples in the source; a predictable near-origin position is the simplest defined default. |
-| Coordinates and size | Signed virtual-desktop pixel coordinates for x/y; positive pixel dimensions with a 20×20 minimum | Supports monitors left/above the primary display and prevents an unrecoverably small window. |
+| Coordinates and size | Signed virtual-desktop pixel coordinates for x/y; positive pixel dimensions, enlarged when necessary to fit the DPI-scaled controls | Supports monitors left/above the primary display while keeping controls usable. |
 | Invalid CLI values | Fall back per field to that field's default; ignore unknown options; show one concise startup error | Meets the graceful-fallback requirement while giving interactive users feedback; valid supplied fields remain useful. |
 | Built-in palette | Black `#000000`, Dark Gray `#404040`, White `#FFFFFF`, Navy `#000080`, Green `#008000`, Red `#FF0000` | Provides the curated swatches from the source and makes named CLI colors deterministic. |
 | DPI behavior | Per-Monitor V2 awareness; CLI geometry is in physical desktop pixels | Makes requested coordinates predictable across mixed-scaling monitors. |
@@ -156,8 +156,8 @@ Each process has an in-memory configuration:
 ShieldConfig {
   x: signed desktop pixel coordinate,
   y: signed desktop pixel coordinate,
-  width: positive pixel dimension (minimum 20),
-  height: positive pixel dimension (minimum 20),
+  width: positive pixel dimension (enlarged to fit controls if needed),
+  height: positive pixel dimension (enlarged to fit controls if needed),
   color: opaque RGB color
 }
 ```
@@ -173,9 +173,14 @@ arguments; there is no automatic saved configuration.
   button, or main application window.
 - Right-click opens a context menu with the six named palette colors, Custom
   Color, Export Shortcut, and Close.
+- Two unfilled, thin-bordered square controls appear at the top right: `...`
+  opens the same menu and `X` closes that panel. Their subdued outlines and
+  symbols contrast with the selected panel color.
 - Custom Color opens the native Windows color chooser. Choosing any color
   updates the panel immediately without changing its bounds.
-- Alt+F4 and Escape close the current panel.
+- The context-menu Close command closes the current panel. Because the panel
+  remains non-activating, Escape and Alt+F4 are not supported as panel-specific
+  close shortcuts.
 - A new launch uses defaults plus its own CLI arguments; an exported shortcut
   supplies its saved arguments.
 - Application-owned labels and messages appear in English or French based on
@@ -188,10 +193,14 @@ arguments; there is no automatic saved configuration.
 
 - **Move:** dragging the panel interior with the left mouse button moves it.
 - **Resize:** hit-test a 6-pixel border zone for all edges/corners and let
-  Windows perform native resizing. Enforce a minimum of 20×20 pixels.
-- **Color:** right-click opens the palette; selecting a swatch or custom color
-  repaints the panel immediately.
-- **Close:** Close, Escape, or Alt+F4 terminates only the current instance.
+  Windows perform native resizing. The minimum size fits both controls;
+  positive CLI dimensions smaller than that minimum are enlarged to fit.
+- **Color:** right-click opens the named palette and Custom Color dialog;
+  selecting a swatch or confirming a custom color repaints only that panel
+  immediately. Canceling the custom dialog leaves its color unchanged.
+- **Close:** the context-menu Close command terminates only the current
+  instance. The owner chose to preserve `WS_EX_NOACTIVATE`, so Escape and Alt+F4
+  are not supported as panel-specific close shortcuts; use the context menu.
 - **Export shortcut (UC-08):** right-click the panel, choose Export Shortcut,
   and choose a name and destination in a native Save dialog. The resulting
   `.lnk` launches the current executable with the panel's current x, y, width,
@@ -266,6 +275,12 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Accept PS-04 and advance `VERSION` and the Cargo package to `0.2.0`. | The owner validated the controls, palette, custom-color accept/cancel, and independent close, then authorized commit and push. |
+| 2026-12-26 | Add top-right menu and close controls, and enlarge positive CLI dimensions smaller than the controls' minimum. | The owner requested touch-friendly alternatives to right-click and chose to clamp existing small panel sizes. |
+| 2026-12-26 | Preserve `WS_EX_NOACTIVATE` for PS-04 and provide Close through the context menu; document that Escape and Alt+F4 cannot reliably target a non-activating panel. | The owner chose to preserve non-activation rather than divert keyboard focus to the overlay. |
+| 2026-12-26 | Start PS-04 with per-panel palette/custom-color handling, a context-menu Close command, and localized menu labels. | The owner requested the next milestone; color state remains owned by each independent panel process. |
+| 2026-12-26 | Clean Cargo build outputs and regenerate the release executable after the owner could not open the context menu in the executable they found. | Remove stale local binaries from the test path before requesting a focused retest of the exact release artifact. |
+| 2026-12-26 | Temporarily remove the panel's topmost z-order while `TrackPopupMenu` is displayed, then restore it without activation. | The owner observed that the menu opened but appeared behind the panel; temporarily lowering the visible panel lets the native menu render in front without activating the overlay. |
 | 2026-12-26 | Set the explicit move cursor on the panel interior with `IDC_SIZEALL` during `WM_SETCURSOR`, while retaining Win32 resize cursors for edge/corner hits. | The owner reported that native dragging worked but the interior move cursor was missing. |
 | 2026-12-26 | Implement PS-03 through Win32 non-client hit-testing, using the specified 6-pixel resize zones and native minimum-track sizing while preserving signed physical screen coordinates under Per-Monitor V2. | The owner requested PS-03; native window handling supplies standard drag/resize behavior across the virtual desktop. |
 | 2026-12-26 | Run the SonarQube scan after the Windows release build, use project key `privacy-shield` and the configured server URL, and skip fork pull requests. | The owner requested CI analysis; fork PRs do not receive the repository token, so scanning those PRs would fail and must not expose the secret. |
@@ -288,9 +303,9 @@ first.
 ## 12. Progress
 
 Current state: PS-01 and PS-02 were validated and merged to `main` in PRs #1
-(`85c11bb`) and #2 (`23a14b6`). PS-03 implementation is in progress on `main`.
-The local PDF documentation update is committed as `f82c06c` and has not been
-pushed. The GitHub workflow for PR #2 failed during checkout because the runner
+(`85c11bb`) and #2 (`23a14b6`). PS-03 was pushed directly to `main` in
+`ab3a583`; the owner accepted PS-04 and authorized its commit and push. The PDF documentation update was
+included in that push. The GitHub workflow for PR #2 failed during checkout because the runner
 could not fetch the requested commit SHA; its tests, build, and SonarQube steps
 did not run. The Cargo project implements CLI parsing, localized help/errors,
 and console/dialog output.
@@ -321,19 +336,41 @@ passed, and the owner manually validated the panel. The remote GitHub Actions
 run did not reach build or scan steps because checkout failed; SonarQube remains
 unverified and requires the configured `SONAR_TOKEN` secret and server access.
 
-PS-03 native non-client hit-testing handles interior dragging and six-pixel
-edge/corner resize zones; minimum tracking size is 20×20 pixels, and signed
-coordinates preserve negative virtual-desktop positions under Per-Monitor V2.
-After the owner reported the missing interior move cursor, `WM_SETCURSOR` now
-sets the standard four-direction `IDC_SIZEALL` cursor for `HTCAPTION` while
-retaining native resize cursors. `cargo fmt --all -- --check` passed;
-`cargo test --locked --all-targets --target x86_64-pc-windows-msvc` passed 16
-unit tests and both icon/version integration tests. The release build succeeded
-at 324,096 bytes in
-`target/ps03-build/x86_64-pc-windows-msvc/release/PrivacyShield.exe`; a configured
-panel remained alive during a 1.5-second smoke check, and that test process was
-stopped. The updated move cursor still needs owner validation. Do not commit
-until the owner validates the cursor and authorizes the commit.
+PS-03 is complete: native non-client hit-testing handles interior dragging and
+six-pixel edge/corner resize zones; minimum tracking size is 20×20 pixels, and
+signed coordinates preserve negative virtual-desktop positions under
+Per-Monitor V2. `WM_SETCURSOR` sets the standard four-direction `IDC_SIZEALL`
+cursor for `HTCAPTION` and retains native resize cursors. Formatting, all 18
+Windows-target tests, and the 324,096-byte release build passed. Commit `ab3a583`
+is on `main`.
+
+PS-04 implementation is in the working tree: the localized context menu uses
+the shared six-color palette, and the native custom-color dialog starts with
+the panel's current color and retains custom swatches per process. Choosing a
+color updates only that panel; cancel leaves it unchanged. Context-menu Close
+destroys only that window. `WS_EX_NOACTIVATE` remains enabled, so Escape/Alt+F4
+are not panel-specific close shortcuts. Formatting, 19 unit tests, both
+resource integration tests, and the rebuilt 329,728-byte release passed. After
+the owner reported difficulty opening the context menu, `cargo clean` removed
+1,008.7 MiB of build outputs and the release was rebuilt at
+`target/x86_64-pc-windows-msvc/release/PrivacyShield.exe`. The owner then
+confirmed the menu appears behind the panel. The panel now temporarily leaves
+the topmost z-order while `TrackPopupMenu` is active and is restored with
+`SWP_NOACTIVATE`; the owner confirms the menu is visible and validated the
+palette, custom-color accept/cancel, and independent close. Full English and
+French language verification remains in PS-08.
+
+The owner additionally requested visible menu and close controls matching the
+provided reference, with a minimum panel size that fits them. Both controls
+are implemented with DPI-scaled 40-DIP hit areas, dim contrast on the current
+panel color, and a 104×56-pixel minimum at 100% scaling. Positive CLI sizes
+below the current display's minimum are enlarged; movement, resize borders,
+and right-click remain available. `cargo fmt --all -- --check`, 21 unit tests,
+two resource integration tests, and the 333,824-byte release build passed.
+Unit tests cover layout, hit testing, color contrast, and minimum size; the
+owner confirmed that the requested control validation checks passed and
+authorized committing and pushing PS-04. The next milestone is PS-05 shortcut
+export.
 
 ### Implementation plan
 
@@ -341,8 +378,8 @@ until the owner validates the cursor and authorizes the commit.
 |---|---|---|---|---|
 | PS-01 | DONE | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config, CLI parsing, and localized help/errors. | UC-02, UC-09; standalone, compact, startup, DPI NFRs | Defaults and supported options parse; invalid fields use defaults with one concise localized error; localized help, console ANSI, no-console error/help OK dialogs and help exit are tested; the Windows release builds and the owner validated PS-01. English dialog display has not been manually verified. |
 | PS-02 | DONE | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Local tests/build passed and the owner manually validated the panel; the GitHub workflow failed before build and SonarQube execution. |
-| PS-03 | IN PROGRESS | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover the eight hit zones, six-pixel boundaries, signed negative coordinates, 20×20 minimum tracking size, and selection of the move cursor for `HTCAPTION`; the owner must validate the move cursor visually. |
-| PS-04 | TODO | Implement palette, native custom color dialog, close commands, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Color changes do not move/close the panel; each close affects only its own instance; two or more panels coexist independently. |
+| PS-03 | DONE | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover all hit zones, signed coordinates, and minimum size; the owner requested the completed work be pushed. |
+| PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
 | PS-05 | TODO | Export current panel configuration as a Windows shortcut through the context menu and a native Save dialog. | UC-08; UC-02, UC-07 | Test round-trip of moved/resized panels with custom colors and negative coordinates; verify paths with spaces/Unicode, independent launch, cancel, overwrite confirmation, and error reporting. |
 | PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-09; all NFRs | Standalone `.exe` acceptance is verified; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | IN PROGRESS | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Workflow syntax and synthetic version/package/release checks pass; after M1, verify an actual GitHub run, both downloadable release assets, version increments, and owner validation. |
