@@ -36,12 +36,15 @@ on the screen-sharing or recording software.
 - Support command-line position (`--x`, `--y`), size (`--w`/`--width`,
   `--h`/`--height`), and color (`--color`) options, in both `--name value` and
   `--name=value` forms.
+- Provide `--help` with syntax, all available options, and usage examples.
 - Support `#RRGGBB` colors and case-insensitive names for the built-in palette.
 - Allow the user to drag the panel, resize all edges and corners, change its
   color from a right-click menu, open the native custom-color dialog, and close
   only that panel.
 - Export a Windows shortcut from the right-click menu that recreates the
   current panel's position, size, and color.
+- Display application text in English or French according to the current
+  user's Windows display language.
 - Keep multiple launches independent and work across the virtual desktop,
   including mixed-DPI monitors and monitors positioned to the left or above the
   primary monitor.
@@ -73,6 +76,9 @@ on the screen-sharing or recording software.
 | DPI behavior | Per-Monitor V2 awareness; CLI geometry is in physical desktop pixels | Makes requested coordinates predictable across mixed-scaling monitors. |
 | Executable target | x64 Windows MSVC release with the MSVC CRT statically linked when supported | Targets the documented standalone Windows executable without adding a runtime installer. |
 | Shortcut export | Save a Windows `.lnk` to a user-selected location, targeting the current executable with CLI arguments for the current panel bounds and RGB color | A native shortcut reuses the existing CLI without introducing a separate layout format or background service. |
+| Application language | Select English or French from the current user's Windows display language at each launch; use English for unsupported languages | The owner requested Windows display-language matching, with changes applied on launch. English is the v1 fallback. |
+| Build and release version | Start with `0.0.0` in `VERSION`; retain its major version, increase its minor version when a milestone is accepted, and use the GitHub Actions workflow run number as the patch/build component | The owner requested SemVer versions with a minor increment per milestone and a new build number per workflow run. Re-runs are retries of the same build. |
+| Automated release | Build and test on Windows; publish an `.exe` and `.zip` on every successful push to `main` | The owner explicitly requested automatic GitHub Releases. Pull requests and manual runs validate and upload workflow artifacts without publishing. |
 
 ## 4. Architecture
 
@@ -81,7 +87,8 @@ shared process state or IPC.
 
 1. **Entry point and configuration:** read Unicode command-line arguments and
    produce a validated `ShieldConfig` containing position, dimensions, and RGB
-   color. Report invalid options once and use defaults for invalid fields.
+   color. Select the application language at launch before reporting invalid
+   options once and using defaults for invalid fields.
 2. **DPI and window initialization:** enable Per-Monitor V2 DPI awareness before
    creating windows; register the window class and create a borderless
    `WS_POPUP` window with `WS_EX_TOPMOST` and tool-window behavior.
@@ -120,6 +127,19 @@ window/menu lifecycle; use RAII wrappers where practical.
   release `.exe`; no installer is required.
 - Verify binary size, cold startup latency, and per-instance memory on release
   builds rather than assuming estimates from the source document are met.
+- GitHub Actions tests and builds the x64 MSVC target and publishes both the
+  executable and a ZIP on successful `main` pushes. CI artifacts are also
+  available for pull requests and manually triggered runs.
+- `VERSION` stores a `MAJOR.MINOR.0` baseline. After a milestone is accepted,
+  increment the minor component in that file and keep the major component
+  unchanged. Each new workflow run uses its run number as the patch component:
+  for example, baseline `0.1.0` and run number `42` produce `0.1.42`. Failed
+  runs consume numbers; re-running the same workflow is the same build and
+  therefore keeps the same version. Start a new workflow run for a new version.
+  Published releases are never replaced by a re-run.
+- The Cargo project and lockfile do not exist yet. Until M1 creates them and
+  the expected `PrivacyShield.exe` target, the workflow must fail visibly
+  rather than claim a successful build or publish a release.
 
 ## 5. Data model
 
@@ -151,6 +171,11 @@ arguments; there is no automatic saved configuration.
 - Alt+F4 and Escape close the current panel.
 - A new launch uses defaults plus its own CLI arguments; an exported shortcut
   supplies its saved arguments.
+- Application-owned labels and messages appear in English or French based on
+  the user's Windows display language. Windows controls the language of its
+  native dialog elements.
+- When no console is available, show error messages and CLI help as plain text
+  in a standard Windows dialog with a single OK button.
 
 ## 7. Interaction
 
@@ -168,26 +193,46 @@ arguments; there is no automatic saved configuration.
   Cancellation creates or changes nothing. Ask before replacing an existing
   file; report export failures and do not claim success. The shortcut references
   the executable at its export-time location and may need updating if it moves.
+- **Follow Windows language (UC-09):** at launch, use the current user's
+  Windows display language to choose French for French language variants and
+  English for English or unsupported languages. Application-owned menu labels,
+  color names, dialog titles, and error messages use the selected language.
+  Windows-provided dialog elements follow Windows' own localization. If the
+  display language cannot be determined, notify the user and use English.
+  Changes to the Windows display language apply to newly launched panels;
+  already-running panels retain their language until restarted.
+  CLI flags and accepted English color names remain unchanged in both
+  languages so scripts and exported shortcuts remain compatible.
 - **Multi-monitor:** allow normal virtual-desktop coordinates, including
   negative x/y values. Per-Monitor V2 awareness keeps geometry expressed in
   physical pixels.
-- **CLI:** support `--x`, `--y`, `--w`/`--width`, `--h`/`--height`, and
-  `--color`; accept space-separated and equals forms. Width and height must be
-  at least 20. Hex colors use `#RRGGBB`; names are the palette names above.
+- **CLI:** support `--help`, `--x`, `--y`, `--w`/`--width`, `--h`/`--height`, and
+  `--color`; options with values accept space-separated and equals forms.
+  Width and height must be at least 20. Hex colors use `#RRGGBB`; names are the
+  palette names above.
   An invalid value or missing value resets only that option's field to its
   default; an unknown option is ignored. Either case produces one concise error
-  message, and other valid options are retained.
+  message suggesting `--help`, and other valid options are retained. Without
+  a console, show the error in a standard dialog with an OK button; after the
+  user dismisses it, continue using the retained values and defaults.
+- **CLI help:** `--help` displays the syntax, every available option including
+  `--help` itself, and a few usage examples at the end. Use ANSI formatting
+  when displaying help in a console; when no console is available, show the
+  same help as plain text in a standard dialog with an OK button. Help is
+  localized according to UC-09.
+  After displaying help, exit successfully without opening a panel. If `--help`
+  is combined with other options, show help and exit without processing them.
 
 ## 8. Milestones
 
 | Milestone | Scope | Exit condition |
 |---|---|---|
-| M1 — Rust and configuration foundation | Cargo project, Windows target/build settings, `ShieldConfig`, CLI and color parsing | Parser tests cover defaults, aliases, equals syntax, signed coordinates, validation, and fallback; Windows release target builds. |
+| M1 — Rust and configuration foundation | Cargo project, Windows target/build settings, `ShieldConfig`, CLI, help, and color parsing | Parser tests cover defaults, aliases, equals syntax, signed coordinates, validation, fallback, and help; Windows release target builds. |
 | M2 — Native panel | DPI setup, registered Win32 window, solid paint, topmost/tool-window styles, message loop, per-process lifetime | Default and configured rectangles appear at the requested bounds/color with no taskbar button; two launches create independent windows. |
 | M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
-| M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4 | Each color action updates only that panel; each close action terminates only its process. |
+| M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
 | M5 — Shortcut export | Export the current panel as a Windows shortcut using the right-click menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
-| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-08 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
+| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-09 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
 
 ## 9. Brand
 
@@ -202,8 +247,8 @@ logo, and broader visual identity are not required for v1.
   provide a 32-bit Windows executable; v1 planning assumes x64 only.
 - Confirm whether the supported minimum should remain Windows 10 version 1607,
   or be raised to a newer Windows 10/11 baseline before release.
-- Confirm the preferred method and channel for distributing the standalone
-  executable before setting up publishing or signing.
+- Confirm any future distribution channel beyond GitHub Releases or any
+  code-signing requirements before configuring them.
 
 ## 11. Decision log
 
@@ -212,6 +257,10 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Show errors and help in a standard Windows dialog with an OK button when no console is available. | Owner requested visible messages for console-free launches; invalid CLI input still falls back after acknowledgment. |
+| 2026-12-26 | Add `--help` showing syntax, all options, and examples; use ANSI in a console or a plain-text dialog without one, then exit without opening a panel. Help takes precedence over other options. | Owner specified the content and selected console/dialog output and exit behavior; help precedence keeps the requested standalone help action predictable. |
+| 2026-12-26 | Add UC-09: choose English or French from the current user's Windows display language at launch, falling back to English for unsupported languages; keep CLI syntax language-independent. | Owner requested English/French localization, selected Windows display language as the source, and chose launch-time updates. Stable CLI syntax preserves automation and exported shortcuts. |
+| 2026-12-26 | Add Windows GitHub Actions builds and publish versioned EXE/ZIP releases on successful `main` pushes; use `0.MINOR.RUN_NUMBER` from `VERSION`, advancing minor manually after accepted milestones. | Owner selected major 0, patch-based build numbering, automatic publication, and a tracked milestone version. Workflow re-runs are retries of the same build; new runs provide new patch numbers. |
 | 2026-12-26 | Add UC-08: export the current panel to a user-selected Windows `.lnk`, using the executable and CLI arguments to restore its live bounds and color. | Owner requested right-click shortcut export; a native Save dialog and existing CLI provide a familiar, explicit opt-in workflow. |
 | 2026-12-26 | Adopt Rust + `windows`/Win32, Windows x64 standalone v1, and the five-milestone plan in this file. | Implements the supplied architecture recommendation while honoring the stated Windows-native, small, portable, multi-instance goals. |
 | 2026-12-26 | Set defaults to `(100,100)`, `300×200`, `#1E1E1E`; define palette hex values; fall back per invalid CLI field and report/ignore unknown options. | The source leaves some defaults and behavior open; explicit choices make implementation and acceptance tests deterministic. Defaults follow source examples; remaining details are project planning decisions. |
@@ -220,21 +269,28 @@ first.
 ## 12. Progress
 
 Current state: project specification and implementation plan prepared and
-updated with UC-08 shortcut export; no application code or feature behavior has
-been implemented. The README documents the planned product and current status.
-The owner requested a baseline commit before implementation. Await owner review
-of the decisions and plan before starting M1.
+updated with UC-08 shortcut export, UC-09 English/French localization, CLI
+help, and no-console error/help dialog requirements; no application code has been
+implemented. The README documents the planned product and current status.
+The owner requested Windows CI and automatic releases before implementation.
+The workflow and version baseline are prepared; actionlint 1.7.7 passed, and
+local synthetic checks covered versioning, packaging, and mocked release
+success/failure. The owner validated this preparation for a baseline commit;
+a real Windows build and GitHub release remain unverified because M1 has not
+added the Cargo project. Next: begin PS-01.
 
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
 |---|---|---|---|---|
-| PS-01 | TODO | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config and CLI parsing. | UC-02; standalone, compact, startup, DPI NFRs | Defaults and every supported option work; invalid fields use defaults with one concise error; parser tests pass; Windows release target compiles. |
+| PS-01 | TODO | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config, CLI parsing, and localized help/errors. | UC-02, UC-09; standalone, compact, startup, DPI NFRs | Defaults and every supported option work; invalid fields use defaults with one concise localized error; verify localized help content, console ANSI, no-console error/help OK dialogs, fallback after error acknowledgment, and help exit without a panel; parser tests pass; Windows release target compiles. |
 | PS-02 | TODO | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Default/configured panel appears at the requested physical-pixel geometry and color; no unwanted taskbar button or chrome. |
 | PS-03 | TODO | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Manual checks pass for move, all resize zones, 20×20 minimum, mixed DPI, and negative virtual-desktop coordinates. |
 | PS-04 | TODO | Implement palette, native custom color dialog, close commands, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Color changes do not move/close the panel; each close affects only its own instance; two or more panels coexist independently. |
 | PS-05 | TODO | Export current panel configuration as a Windows shortcut through the context menu and a native Save dialog. | UC-08; UC-02, UC-07 | Test round-trip of moved/resized panels with custom colors and negative coordinates; verify paths with spaces/Unicode, independent launch, cancel, overwrite confirmation, and error reporting. |
-| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-08; all NFRs | Standalone `.exe` acceptance is verified; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-09; all NFRs | Standalone `.exe` acceptance is verified; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-07 | IN PROGRESS | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Workflow syntax and synthetic version/package/release checks pass; after M1, verify an actual GitHub run, both downloadable release assets, version increments, and owner validation. |
+| PS-08 | TODO | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Test English, French variants, unsupported languages and detection failure; verify translated menus/errors, stable CLI syntax, and launch-time language changes on Windows. |
 
 Status semantics:
 
@@ -256,6 +312,8 @@ Privacy Shield/
   agent.md
   instructions.md
   README.md
+  VERSION                      milestone version baseline for CI releases
+  .github/workflows/           Windows build, test, and release workflow
   docs/
     Privacy Shield - Use Cases & Architecture.pdf
     src/

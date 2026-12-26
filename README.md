@@ -27,6 +27,9 @@ your capture setup before relying on an overlay.
   shortcuts.
 - Support multi-monitor desktops, including negative coordinates and mixed
   display scaling.
+- Show application text in English or French, selected from the current user's
+  Windows display language when each panel launches. Other languages fall back
+  to English; already-running panels keep their language until restarted.
 
 ## Planned usage
 
@@ -36,15 +39,19 @@ desktop pixels; the minimum panel size is 20 by 20 pixels.
 
 | Option | Meaning |
 |---|---|
+| `--help` | Show syntax, available options, and examples, then exit without opening a panel |
 | `--x`, `--y` | Signed desktop coordinates of the panel's top-left corner |
 | `--w`, `--width` | Width in pixels |
 | `--h`, `--height` | Height in pixels |
 | `--color` | `#RRGGBB` or a case-insensitive built-in color name |
 
-Both `--option value` and `--option=value` are planned. The built-in colors
-are Black, Dark Gray, White, Navy, Green, and Red. Invalid or missing values
-will fall back to the affected field's default; unknown options will be ignored
-and a concise error shown.
+Options with values will support both `--option value` and `--option=value`.
+The built-in colors are Black, Dark Gray, White, Navy, Green, and Red. Invalid
+or missing values will fall back to the affected field's default; unknown
+options will be ignored and a concise error suggesting `--help` shown.
+Help will use ANSI formatting in a console and a plain-text dialog when no
+console is available. Errors shown without a console will also use a standard
+dialog; both dialogs have an OK button.
 
 For example, once the application is available, a PowerShell command could be:
 
@@ -71,6 +78,21 @@ There is no Cargo project or executable yet. The initial milestone is to create
 the Rust project and implement configuration and CLI parsing. Planned build,
 formatting, and test commands are recorded in [instructions.md](instructions.md);
 they cannot be run against the application until that milestone is implemented.
+
+### CI and releases
+
+The Windows workflow will check formatting, run tests, and build an x64 MSVC
+release before uploading the `.exe` and `.zip` as Actions artifacts. It
+currently fails until M1 adds `Cargo.toml`, `Cargo.lock`, and the application
+executable. Successful pushes to `main` will also publish both files in a
+GitHub Release; pull requests and manual runs do not publish releases.
+
+The tracked [VERSION](VERSION) file starts at `0.0.0`. After a milestone is
+accepted, increment its minor component while keeping the major unchanged.
+The workflow replaces the final `0` with its run number, so baseline `0.1.0`
+and run 42 produce release `v0.1.42`. Failed runs consume numbers; a re-run
+retains the same version and cannot replace a published tag. Start a new
+workflow run for a new version.
 
 - [Project instructions and implementation plan](instructions.md)
 - [Agent and contributor guide](agent.md)
