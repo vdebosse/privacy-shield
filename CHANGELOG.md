@@ -7,6 +7,10 @@ for all published builds.
 
 ## Unreleased
 
+### Fixed
+
+- Localized the shortcut destination-path error in English and French.
+
 ### Changed
 
 - Updated the README to describe the current application and moved release

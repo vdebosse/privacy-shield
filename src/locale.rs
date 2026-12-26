@@ -77,6 +77,13 @@ impl Language {
         }
     }
 
+    pub fn shortcut_path_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not read the shortcut destination path.",
+            Self::French => "Impossible de lire le chemin de destination du raccourci.",
+        }
+    }
+
     pub fn menu_error(self) -> &'static str {
         match self {
             Self::English => "Could not open or display the panel menu.",

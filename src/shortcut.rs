@@ -62,6 +62,22 @@ fn arguments(bounds: RECT, color: Color) -> String {
     )
 }
 
+fn saved_path(filename: &[u16], language: Language) -> ExportResult<PathBuf> {
+    let length = filename
+        .iter()
+        .position(|&unit| unit == 0)
+        .ok_or(language.shortcut_path_error())?;
+    let path = PathBuf::from(OsString::from_wide(&filename[..length]));
+    if !path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"))
+    {
+        return Err(language.shortcut_extension_error().into());
+    }
+    Ok(path)
+}
+
 fn choose_path(window: HWND, language: Language) -> ExportResult<Option<PathBuf>> {
     let mut filename = vec![0_u16; 32768];
     let default_name = wide("Privacy Shield.lnk");
@@ -93,19 +109,7 @@ fn choose_path(window: HWND, language: Language) -> ExportResult<Option<PathBuf>
             Err(format!("0x{error:08X}").into())
         };
     }
-    let length = filename
-        .iter()
-        .position(|&unit| unit == 0)
-        .ok_or("Unterminated save path")?;
-    let path = PathBuf::from(OsString::from_wide(&filename[..length]));
-    if !path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"))
-    {
-        return Err(language.shortcut_extension_error().into());
-    }
-    Ok(Some(path))
+    saved_path(&filename, language).map(Some)
 }
 
 fn write_shortcut(path: &Path, target: &Path, arguments: &str) -> ExportResult<()> {
@@ -165,6 +169,39 @@ mod tests {
                 has_errors: false
             }
         );
+    }
+
+    #[test]
+    fn save_path_errors_follow_application_language() {
+        let unterminated: Vec<u16> = "panel.lnk".encode_utf16().collect();
+        let invalid_extension = wide("panel.txt");
+        for (language, missing_terminator, invalid_extension_message) in [
+            (
+                Language::English,
+                "Could not read the shortcut destination path.",
+                "The destination must have a .lnk extension.",
+            ),
+            (
+                Language::French,
+                "Impossible de lire le chemin de destination du raccourci.",
+                "Le fichier de destination doit avoir l'extension .lnk.",
+            ),
+        ] {
+            assert_eq!(
+                saved_path(&unterminated, language).unwrap_err().to_string(),
+                missing_terminator
+            );
+            assert_eq!(
+                saved_path(&invalid_extension, language)
+                    .unwrap_err()
+                    .to_string(),
+                invalid_extension_message
+            );
+            assert_eq!(
+                saved_path(&wide("Panel é.LNK"), language).unwrap(),
+                PathBuf::from("Panel é.LNK")
+            );
+        }
     }
 
     #[test]
