@@ -217,8 +217,10 @@ mod tests {
                     .position(|&c| c == 0)
                     .ok_or("Path not terminated")?;
                 assert_eq!(
-                    PathBuf::from(OsString::from_wide(&actual_target[..len])),
-                    target
+                    std::fs::canonicalize(PathBuf::from(OsString::from_wide(
+                        &actual_target[..len]
+                    )))?,
+                    std::fs::canonicalize(&target)?
                 );
             }
         }

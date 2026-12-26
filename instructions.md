@@ -288,6 +288,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Compare resolved shortcut target paths in the round-trip test. | Windows may return the long spelling of a target saved with an equivalent 8.3 short path; CI exposed the false failure. |
 | 2026-12-26 | Configure the checkout step to initialize a SHA-256 Git repository. | CI checkout failed because this repository uses SHA-256 object IDs while the runner's default Git initialization uses SHA-1; a local SHA-256 fetch succeeds. |
 | 2026-12-26 | Accept PS-05 and advance `VERSION` and the Cargo package to `0.3.0`. | The owner validated shortcut export and authorized committing and pushing the completed work. |
 | 2026-12-26 | Remove right-click menu activation; keep the `...` button as the way to open the panel menu. | The owner reported unreliable right-click behavior and requested the button action only. |
@@ -416,8 +417,13 @@ the runner initialized a SHA-1 repository and could not fetch the SHA-256 commit
 Local probes reproduced the failure with SHA-1 and checked out the same commit
 using `GIT_DEFAULT_HASH=sha256`; Ruby parsed the updated workflow YAML. The
 owner reviewed the checkout-scoped fix and authorized committing and pushing it
-for a live run. The GitHub build, SonarQube scan, and release assets remain
-unverified.
+for a live run. Run 8 passed checkout but failed a shortcut test because Windows
+expanded the temporary directory's short path. The same failure was reproduced
+locally with a short-path temporary directory. The test now compares canonical
+paths; all 25 unit and two resource tests pass with a short-path temporary
+directory, and the local release build succeeds. The owner reviewed and
+authorized committing and pushing the test fix for another CI run. The release
+build, SonarQube scan, and release assets remain unverified in CI.
 
 ### Implementation plan
 
