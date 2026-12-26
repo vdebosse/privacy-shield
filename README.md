@@ -21,11 +21,15 @@ your capture setup before relying on an overlay.
 - One frameless, solid-color, always-on-top panel per launch; run multiple
   independent panels at once.
 - Drag a panel to move it and drag its edges or corners to resize it.
-- Right-click to choose a palette color or open the native custom-color dialog.
-- Close a panel from its menu, or with Escape or Alt+F4.
-- Export a Windows shortcut from the right-click menu to recreate that panel's
+- Use the `...` button to choose a palette color or open the native custom-color
+  dialog. Right-clicking the panel does not open the menu.
+- Close a panel using its `X` button or context menu. Escape and Alt+F4 do not
+  target the non-activating panel.
+- Export a Windows shortcut from the `...` menu to recreate that panel's
   current position, size, and color. The shortcut references the executable's
   location at export time and may need updating if the executable moves.
+  Choose **Export Shortcut...**, select a `.lnk` destination, and confirm any
+  overwrite prompt. Canceling leaves existing files unchanged.
 - Configure geometry and color through command-line arguments for scripts and
   shortcuts.
 - Support multi-monitor desktops, including negative coordinates and mixed
@@ -111,7 +115,7 @@ Pillow is only needed to regenerate the icon, not for normal builds.
 Planned:
 - M2: Panel rendering and window management
 - M3: Interactive panel manipulation (drag, resize)
-- M4: Right-click menu and color selection
+- M4: Button-opened menu and color selection
 - M5: Shortcut export functionality
 - M6: Polish and performance optimization
 
@@ -123,7 +127,7 @@ Successful pushes to `main` will also publish both files in a GitHub Release;
 pull requests and manual runs do not publish releases. An actual GitHub build
 and release have not yet been verified.
 
-The tracked [VERSION](VERSION) file is `0.2.0` following PS-04 acceptance. After
+The tracked [VERSION](VERSION) file is `0.3.0` following PS-05 acceptance. After
 each milestone is accepted, increment its minor component while keeping the
 major unchanged.
 The workflow replaces the final `0` with its run number, so baseline `0.1.0`

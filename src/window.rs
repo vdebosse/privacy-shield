@@ -20,17 +20,17 @@ use windows::{
             WindowsAndMessaging::{
                 AppendMenuW, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreatePopupMenu,
                 CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW,
-                GWLP_USERDATA, GetClientRect, GetCursorPos, GetMessageW, GetWindowLongPtrW,
-                GetWindowRect, HCURSOR, HMENU, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION,
-                HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
-                HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, LoadCursorW, MF_SEPARATOR, MF_STRING,
-                MINMAXINFO, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetWindowLongPtrW,
-                SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-                TrackPopupMenu, TranslateMessage, WM_CAPTURECHANGED, WM_CLOSE, WM_CONTEXTMENU,
-                WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN,
-                WM_LBUTTONUP, WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WM_SETCURSOR, WNDCLASSW,
-                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect,
+                HCURSOR, HMENU, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT,
+                HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW,
+                IDC_SIZEALL, LoadCursorW, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG, PostMessageW,
+                PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+                TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
+                WM_APP, WM_CAPTURECHANGED, WM_CLOSE, WM_CONTEXTMENU, WM_CREATE, WM_DESTROY,
+                WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NCDESTROY,
+                WM_NCHITTEST, WM_PAINT, WM_SETCURSOR, WNDCLASSW, WS_EX_NOACTIVATE,
+                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
             },
         },
     },
@@ -40,7 +40,7 @@ use windows::{
 use crate::{
     config::{Color, NAMED_COLORS, ShieldConfig},
     locale::Language,
-    output,
+    output, shortcut,
 };
 
 const RESIZE_BORDER: i32 = 6;
@@ -50,6 +50,8 @@ const BUTTON_GAP: i32 = 8;
 const COLOR_MENU_FIRST_ID: u32 = 100;
 const CUSTOM_COLOR_MENU_ID: u32 = 200;
 const CLOSE_MENU_ID: u32 = 201;
+const EXPORT_MENU_ID: u32 = 202;
+const WM_OPEN_PANEL_MENU: u32 = WM_APP + 1;
 
 struct PanelState {
     config: ShieldConfig,
@@ -69,6 +71,7 @@ enum PanelButton {
 enum MenuCommand {
     Color(Color),
     CustomColor,
+    ExportShortcut,
     Close,
 }
 
@@ -95,6 +98,8 @@ fn custom_color_choice(accepted: bool, color: COLORREF) -> Option<Color> {
 fn menu_command(command_id: u32) -> Option<MenuCommand> {
     if command_id == CUSTOM_COLOR_MENU_ID {
         Some(MenuCommand::CustomColor)
+    } else if command_id == EXPORT_MENU_ID {
+        Some(MenuCommand::ExportShortcut)
     } else if command_id == CLOSE_MENU_ID {
         Some(MenuCommand::Close)
     } else {
@@ -287,6 +292,11 @@ fn show_context_menu(
                 CUSTOM_COLOR_MENU_ID as usize,
                 language.custom_color_label(),
             )?;
+            append_menu_item(
+                menu,
+                EXPORT_MENU_ID as usize,
+                language.export_shortcut_label(),
+            )?;
             AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
             append_menu_item(menu, CLOSE_MENU_ID as usize, language.close_label())?;
 
@@ -311,17 +321,6 @@ fn show_context_menu(
         (Err(error), _) => Err(error),
         (Ok(_), Err(error)) => Err(error),
         (Ok(command), Ok(())) => Ok(command),
-    }
-}
-
-fn context_menu_position(lparam: LPARAM) -> windows::core::Result<(i32, i32)> {
-    let (x, y) = screen_coordinates(lparam);
-    if x == -1 && y == -1 {
-        let mut point = POINT::default();
-        unsafe { GetCursorPos(&mut point) }?;
-        Ok((point.x, point.y))
-    } else {
-        Ok((x, y))
     }
 }
 
@@ -567,27 +566,15 @@ unsafe extern "system" fn window_proc(
                     if pressed.is_some() && pressed == released {
                         match pressed {
                             Some(PanelButton::Menu) => {
-                                let (menu, _) =
-                                    button_rects(rect.right, GetDpiForWindow(window).max(96));
-                                let mut point = POINT {
-                                    x: menu.left,
-                                    y: menu.bottom,
-                                };
-                                if !ClientToScreen(window, &mut point).as_bool() {
+                                if PostMessageW(
+                                    Some(window),
+                                    WM_OPEN_PANEL_MENU,
+                                    WPARAM(0),
+                                    LPARAM(0),
+                                )
+                                .is_err()
+                                {
                                     report_error(language.menu_error());
-                                } else {
-                                    let packed =
-                                        (point.x as u16 as u32) | ((point.y as u16 as u32) << 16);
-                                    if PostMessageW(
-                                        Some(window),
-                                        WM_CONTEXTMENU,
-                                        WPARAM(window.0 as usize),
-                                        LPARAM(packed as isize),
-                                    )
-                                    .is_err()
-                                    {
-                                        report_error(language.menu_error());
-                                    }
                                 }
                             }
                             Some(PanelButton::Close) => {
@@ -603,15 +590,29 @@ unsafe extern "system" fn window_proc(
                 }
                 LRESULT(0)
             }
-            WM_CONTEXTMENU => {
+            WM_CONTEXTMENU => LRESULT(0),
+            WM_OPEN_PANEL_MENU => {
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
                 if state.is_null() {
-                    return DefWindowProcW(window, message, wparam, lparam);
+                    return LRESULT(0);
                 }
 
                 let language = (*state).language;
-                let menu_result = context_menu_position(lparam)
-                    .and_then(|(x, y)| show_context_menu(window, language, x, y));
+                let mut rect = RECT::default();
+                if GetClientRect(window, &mut rect).is_err() {
+                    report_error(language.menu_error());
+                    return LRESULT(0);
+                }
+                let (menu, _) = button_rects(rect.right, GetDpiForWindow(window).max(96));
+                let mut point = POINT {
+                    x: menu.left,
+                    y: menu.bottom,
+                };
+                if !ClientToScreen(window, &mut point).as_bool() {
+                    report_error(language.menu_error());
+                    return LRESULT(0);
+                }
+                let menu_result = show_context_menu(window, language, point.x, point.y);
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
                 if state.is_null() {
                     return LRESULT(0);
@@ -636,6 +637,25 @@ unsafe extern "system" fn window_proc(
                                 "{} (0x{error:08X})",
                                 language.custom_color_error()
                             )),
+                        }
+                    }
+                    Ok(Some(MenuCommand::ExportShortcut)) => {
+                        let color = (*state).config.color;
+                        let mut bounds = RECT::default();
+                        match GetWindowRect(window, &mut bounds) {
+                            Ok(()) => {
+                                if let Err(error) =
+                                    shortcut::export(window, language, bounds, color)
+                                {
+                                    report_error(&format!(
+                                        "{} ({error})",
+                                        language.shortcut_error()
+                                    ));
+                                }
+                            }
+                            Err(error) => {
+                                report_error(&format!("{} ({error})", language.shortcut_error()))
+                            }
                         }
                     }
                     Ok(Some(MenuCommand::Close)) => {
@@ -702,6 +722,100 @@ unsafe extern "system" fn window_proc(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EndMenu, KillTimer, PM_REMOVE, PeekMessageW, SetTimer, WM_NCRBUTTONUP, WM_RBUTTONUP,
+    };
+
+    static MENU_TIMEOUT: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn cancel_unexpected_menu(
+        _window: HWND,
+        _message: u32,
+        _timer: usize,
+        _time: u32,
+    ) {
+        MENU_TIMEOUT.store(true, Ordering::SeqCst);
+        let _ = unsafe { EndMenu() };
+    }
+
+    #[test]
+    fn menu_button_posts_open_request_and_context_menu_is_ignored() {
+        unsafe {
+            let instance = GetModuleHandleW(PCWSTR::null()).unwrap();
+            let class_name = w!("PrivacyShield.MenuRoutingTest");
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(window_proc),
+                hInstance: instance.into(),
+                lpszClassName: class_name,
+                ..Default::default()
+            };
+            assert_ne!(RegisterClassW(&class), 0);
+
+            let state = Box::new(PanelState {
+                config: ShieldConfig::default(),
+                move_cursor: move_cursor().unwrap(),
+                language: Language::English,
+                custom_colors: [COLORREF(0); 16],
+                pressed_button: Some(PanelButton::Menu),
+            });
+            let window = CreateWindowExW(
+                Default::default(),
+                class_name,
+                w!(""),
+                WS_POPUP,
+                0,
+                0,
+                300,
+                200,
+                None,
+                None,
+                Some(instance.into()),
+                Some(Box::into_raw(state).cast()),
+            )
+            .unwrap();
+
+            let (button, _) = button_rects(300, GetDpiForWindow(window).max(96));
+            let point =
+                ((button.left + 1) as u16 as u32) | (((button.top + 1) as u16 as u32) << 16);
+            window_proc(window, WM_LBUTTONUP, WPARAM(0), LPARAM(point as isize));
+            let mut message = MSG::default();
+            assert!(
+                PeekMessageW(
+                    &mut message,
+                    Some(window),
+                    WM_OPEN_PANEL_MENU,
+                    WM_OPEN_PANEL_MENU,
+                    PM_REMOVE,
+                )
+                .as_bool()
+            );
+            assert!(
+                !PeekMessageW(
+                    &mut message,
+                    Some(window),
+                    WM_CONTEXTMENU,
+                    WM_CONTEXTMENU,
+                    PM_REMOVE,
+                )
+                .as_bool()
+            );
+
+            for (event, wparam) in [
+                (WM_CONTEXTMENU, WPARAM(window.0 as usize)),
+                (WM_RBUTTONUP, WPARAM(0)),
+                (WM_NCRBUTTONUP, WPARAM(HTCAPTION as usize)),
+            ] {
+                MENU_TIMEOUT.store(false, Ordering::SeqCst);
+                let timer = SetTimer(Some(window), 1, 250, Some(cancel_unexpected_menu));
+                assert_ne!(timer, 0);
+                window_proc(window, event, wparam, LPARAM(0));
+                KillTimer(Some(window), timer).unwrap();
+                assert!(!MENU_TIMEOUT.load(Ordering::SeqCst), "event {event:#x}");
+            }
+            DestroyWindow(window).unwrap();
+        }
+    }
 
     #[test]
     fn panel_color_is_converted_to_win32_bgr() {
@@ -741,6 +855,10 @@ mod tests {
         assert_eq!(
             menu_command(CUSTOM_COLOR_MENU_ID),
             Some(MenuCommand::CustomColor)
+        );
+        assert_eq!(
+            menu_command(EXPORT_MENU_ID),
+            Some(MenuCommand::ExportShortcut)
         );
         assert_eq!(menu_command(CLOSE_MENU_ID), Some(MenuCommand::Close));
         assert_eq!(menu_command(0), None);

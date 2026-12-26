@@ -18,7 +18,7 @@ record the choice in section 11 (Decision log).
 Privacy Shield is a small, native Windows desktop utility written in Rust. Each
 launch creates one frameless, solid-color, always-on-top rectangle that a user
 can move and resize to visually cover a region of the desktop. A command-line
-interface supports scripted geometry and color; a right-click menu supports
+interface supports scripted geometry and color; a button-opened menu supports
 interactive color changes and exporting the current panel as a shortcut. Each
 process owns one independent panel, so users can run multiple panels at once.
 
@@ -39,9 +39,9 @@ on the screen-sharing or recording software.
 - Provide `--help` with syntax, all available options, and usage examples.
 - Support `#RRGGBB` colors and case-insensitive names for the built-in palette.
 - Allow the user to drag the panel, resize all edges and corners, change its
-  color from a right-click menu, open the native custom-color dialog, and close
+  color from the menu button, open the native custom-color dialog, and close
   only that panel.
-- Export a Windows shortcut from the right-click menu that recreates the
+- Export a Windows shortcut from the menu that recreates the
   current panel's position, size, and color.
 - Display application text in English or French according to the current
   user's Windows display language.
@@ -96,8 +96,8 @@ shared process state or IPC.
 3. **Window procedure:** paint the client area with the current solid color;
    use non-client hit testing for native move/resize behavior; enforce minimum
    dimensions; handle close and menu commands.
-4. **Context menu:** show the named swatches, Custom Color, Export Shortcut,
-   and Close on right-click. Apply colors immediately; use the native Windows
+4. **Panel menu:** show the named swatches, Custom Color, Export Shortcut,
+   and Close from the `...` button. Apply colors immediately; use the native Windows
    color chooser for a custom color.
 5. **Message loop and cleanup:** dispatch events until that process's window is
    closed, then release owned GDI/menu resources.
@@ -112,6 +112,7 @@ src/
   main.rs          entry point, DPI setup, message loop
   config.rs        defaults, CLI parsing, validation, color parsing
   window.rs        window creation, window procedure, hit testing, painting
+  shortcut.rs      shortcut creation and native Save dialog
   palette.rs       popup palette and native custom-color dialog
 ```
 
@@ -172,8 +173,8 @@ arguments; there is no automatic saved configuration.
 
 - One solid-color, rectangular, borderless topmost panel; no title bar, taskbar
   button, or main application window.
-- Right-click opens a context menu with the six named palette colors, Custom
-  Color, Export Shortcut, and Close.
+- The `...` button opens a menu with the six named palette colors, Custom
+  Color, Export Shortcut, and Close. Right-clicking the panel does not open it.
 - Two unfilled, thin-bordered square controls appear at the top right: `...`
   opens the same menu and `X` closes that panel. Their subdued outlines and
   symbols contrast with the selected panel color.
@@ -196,13 +197,13 @@ arguments; there is no automatic saved configuration.
 - **Resize:** hit-test a 6-pixel border zone for all edges/corners and let
   Windows perform native resizing. The minimum size fits both controls;
   positive CLI dimensions smaller than that minimum are enlarged to fit.
-- **Color:** right-click opens the named palette and Custom Color dialog;
+- **Color:** the `...` button opens the named palette and Custom Color dialog;
   selecting a swatch or confirming a custom color repaints only that panel
   immediately. Canceling the custom dialog leaves its color unchanged.
 - **Close:** the context-menu Close command terminates only the current
   instance. The owner chose to preserve `WS_EX_NOACTIVATE`, so Escape and Alt+F4
   are not supported as panel-specific close shortcuts; use the context menu.
-- **Export shortcut (UC-08):** right-click the panel, choose Export Shortcut,
+- **Export shortcut (UC-08):** open the `...` menu, choose Export Shortcut,
   and choose a name and destination in a native Save dialog. The resulting
   `.lnk` launches the current executable with the panel's current x, y, width,
   height, and exact RGB color. Launching it creates a new independent panel
@@ -228,7 +229,7 @@ arguments; there is no automatic saved configuration.
   completely and remain tappable without a prior hover. Their contrast must
   remain discernible against light and dark panel colors. The transition affects
   only the controls: the panel remains opaque and non-activating, and moving,
-  resizing, right-clicking, and the controls' existing actions keep working.
+  resizing, and the controls' existing actions keep working.
   If the pointer re-enters during a fade-out or leaves during a fade-in, the
   transition reverses smoothly.
 - **Multi-monitor:** allow normal virtual-desktop coordinates, including
@@ -261,7 +262,7 @@ arguments; there is no automatic saved configuration.
 | M2 — Native panel | DPI setup, registered Win32 window, solid paint, topmost/tool-window styles, message loop, per-process lifetime | Default and configured rectangles appear at the requested bounds/color with no taskbar button; two launches create independent windows. |
 | M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
 | M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
-| M5 — Shortcut export | Export the current panel as a Windows shortcut using the right-click menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
+| M5 — Shortcut export | Export the current panel as a Windows shortcut using the button-opened menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
 | M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-10 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
 
 ## 9. Brand
@@ -287,7 +288,10 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Accept PS-05 and advance `VERSION` and the Cargo package to `0.3.0`. | The owner validated shortcut export and authorized committing and pushing the completed work. |
+| 2026-12-26 | Remove right-click menu activation; keep the `...` button as the way to open the panel menu. | The owner reported unreliable right-click behavior and requested the button action only. |
 | 2026-12-26 | Add UC-10 and PS-09 for controls that brighten on pointer entry and fade to a visible silhouette on exit. | The owner requested less distracting controls while retaining discoverability and touch access. |
+| 2026-12-26 | Implement PS-05 using the native Save dialog and Windows Shell Link COM interfaces, with explicit overwrite prompting and a `.lnk` destination. | The owner requested the next milestone; this preserves live geometry and color without introducing another persistence format. |
 | 2026-12-26 | Accept PS-04 and advance `VERSION` and the Cargo package to `0.2.0`. | The owner validated the controls, palette, custom-color accept/cancel, and independent close, then authorized commit and push. |
 | 2026-12-26 | Add top-right menu and close controls, and enlarge positive CLI dimensions smaller than the controls' minimum. | The owner requested touch-friendly alternatives to right-click and chose to clamp existing small panel sizes. |
 | 2026-12-26 | Preserve `WS_EX_NOACTIVATE` for PS-04 and provide Close through the context menu; document that Escape and Alt+F4 cannot reliably target a non-activating panel. | The owner chose to preserve non-activation rather than divert keyboard focus to the overlay. |
@@ -317,7 +321,8 @@ first.
 
 Current state: PS-01 and PS-02 were validated and merged to `main` in PRs #1
 (`85c11bb`) and #2 (`23a14b6`). PS-03 was pushed directly to `main` in
-`ab3a583`; the owner accepted PS-04 and authorized its commit and push. The PDF documentation update was
+`ab3a583`; the owner accepted PS-04, committed and pushed as `02ee1a7`.
+PS-05 is accepted. The PDF documentation update was
 included in that push. The GitHub workflow for PR #2 failed during checkout because the runner
 could not fetch the requested commit SHA; its tests, build, and SonarQube steps
 did not run. The Cargo project implements CLI parsing, localized help/errors,
@@ -378,15 +383,32 @@ provided reference, with a minimum panel size that fits them. Both controls
 are implemented with DPI-scaled 40-DIP hit areas, dim contrast on the current
 panel color, and a 104×56-pixel minimum at 100% scaling. Positive CLI sizes
 below the current display's minimum are enlarged; movement, resize borders,
-and right-click remain available. `cargo fmt --all -- --check`, 21 unit tests,
+and right-click remained available in that build. `cargo fmt --all -- --check`, 21 unit tests,
 two resource integration tests, and the 333,824-byte release build passed.
 Unit tests cover layout, hit testing, color contrast, and minimum size; the
 owner confirmed that the requested control validation checks passed and
-authorized committing and pushing PS-04. The next milestone is PS-05 shortcut
-export.
+authorized committing and pushing PS-04.
+
+PS-05 implementation is accepted. The localized menu opens a
+native Save dialog with overwrite confirmation and writes a Windows `.lnk`
+whose arguments capture the live panel bounds and exact color. Cancellation
+does not write a file; non-`.lnk` destinations and save failures are reported.
+The Shell Link round-trip test covers Unicode and space-containing paths,
+negative coordinates, and custom RGB; another test checks a failed save.
+Formatting, 24 unit tests, two resource integration tests, and the 343,040-byte
+release build passed. The owner confirmed the requested PS-05 validation
+checks passed, including shortcut launch, cancellation, and overwrite prompt.
+The owner authorized committing and pushing this work.
 
 UC-10 / PS-09 is planned, not implemented. Complete it before PS-06 final
 acceptance; it must not alter the panel's opacity or disable touch controls.
+
+Right-click menu activation is removed in the working tree; the `...` button
+still opens the menu. The menu-routing test covers button requests and client
+and non-client right-click messages. Formatting, 25 unit tests, two resource
+integration tests, and the 343,040-byte Windows release build passed. The owner
+validated right-click, menu actions, and panel manipulation and authorized
+committing and pushing the change.
 
 ### Implementation plan
 
@@ -396,7 +418,7 @@ acceptance; it must not alter the panel's opacity or disable touch controls.
 | PS-02 | DONE | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Local tests/build passed and the owner manually validated the panel; the GitHub workflow failed before build and SonarQube execution. |
 | PS-03 | DONE | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover all hit zones, signed coordinates, and minimum size; the owner requested the completed work be pushed. |
 | PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
-| PS-05 | TODO | Export current panel configuration as a Windows shortcut through the context menu and a native Save dialog. | UC-08; UC-02, UC-07 | Test round-trip of moved/resized panels with custom colors and negative coordinates; verify paths with spaces/Unicode, independent launch, cancel, overwrite confirmation, and error reporting. |
+| PS-05 | DONE | Export current panel configuration as a Windows shortcut through the menu and a native Save dialog. | UC-08; UC-02, UC-07 | Round-trip and failed-save tests passed; the owner validated shortcut launch, cancellation, and overwrite confirmation. |
 | PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-10; all NFRs | After PS-09, verify standalone `.exe` acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | IN PROGRESS | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Workflow syntax and synthetic version/package/release checks pass; after M1, verify an actual GitHub run, both downloadable release assets, version increments, and owner validation. |
 | PS-08 | TODO | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Test English, French variants, unsupported languages and detection failure; verify translated menus/errors, stable CLI syntax, and launch-time language changes on Windows. |

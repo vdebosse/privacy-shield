@@ -3,6 +3,7 @@
 mod config;
 mod locale;
 mod output;
+mod shortcut;
 mod window;
 
 use std::process::ExitCode;

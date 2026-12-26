@@ -49,6 +49,34 @@ impl Language {
         }
     }
 
+    pub fn export_shortcut_label(self) -> &'static str {
+        match self {
+            Self::English => "Export Shortcut...",
+            Self::French => "Exporter le raccourci...",
+        }
+    }
+
+    pub fn shortcut_filter(self) -> &'static str {
+        match self {
+            Self::English => "Windows shortcuts (*.lnk)",
+            Self::French => "Raccourcis Windows (*.lnk)",
+        }
+    }
+
+    pub fn shortcut_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not export the shortcut.",
+            Self::French => "Impossible d'exporter le raccourci.",
+        }
+    }
+
+    pub fn shortcut_extension_error(self) -> &'static str {
+        match self {
+            Self::English => "The destination must have a .lnk extension.",
+            Self::French => "Le fichier de destination doit avoir l'extension .lnk.",
+        }
+    }
+
     pub fn menu_error(self) -> &'static str {
         match self {
             Self::English => "Could not open or display the panel menu.",
@@ -199,5 +227,13 @@ mod tests {
         );
         assert_eq!(Language::English.close_label(), "Close");
         assert_eq!(Language::French.close_label(), "Fermer");
+        assert_eq!(
+            Language::English.export_shortcut_label(),
+            "Export Shortcut..."
+        );
+        assert_eq!(
+            Language::French.export_shortcut_label(),
+            "Exporter le raccourci..."
+        );
     }
 }
