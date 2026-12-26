@@ -131,11 +131,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
           name: PrivacyShield-v${{ needs.build.outputs.version }}-windows-x64
           path: dist
+
+      - name: Prepare release changelog
+        shell: pwsh
+        run: |
+          $changelog = Get-Content -LiteralPath CHANGELOG.md -Raw
+          $match = [regex]::Match(
+            $changelog,
+            '(?ms)^##\s+Unreleased\s*\r?\n(.*?)(?=^##\s+\[[^\]]+\]|\z)'
+          )
+          if (-not $match.Success) {
+            throw 'CHANGELOG.md does not contain an Unreleased section.'
+          }
+          $notes = $match.Groups[1].Value.Trim()
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            throw 'The Unreleased section in CHANGELOG.md is empty.'
+          }
+          Set-Content -LiteralPath release-notes.md -Value $notes -Encoding utf8
 
       - name: Create tag and release
         shell: pwsh
@@ -151,7 +171,7 @@ jobs:
           }
           $name = "PrivacyShield-v$env:BUILD_VERSION-windows-x64"
           gh release create $tag "dist\$name.exe" "dist\$name.zip" `
-            --repo $env:GITHUB_REPOSITORY --verify-tag --title "Privacy Shield $tag" --generate-notes
+            --repo $env:GITHUB_REPOSITORY --verify-tag --title "Privacy Shield $tag" --notes-file release-notes.md
           if ($LASTEXITCODE -ne 0) {
             throw "Release creation failed for $tag; the tag may remain. Start a new workflow run for a new version."
           }
