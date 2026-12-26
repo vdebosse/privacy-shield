@@ -61,6 +61,15 @@ jobs:
       - name: Build release
         run: cargo build --locked --release --target x86_64-pc-windows-msvc
 
+      - name: SonarQube scan
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: SonarSource/sonarqube-scan-action@v6
+        env:
+          SONAR_HOST_URL: https://sonarqube.tryde.dyndns.org
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: -Dsonar.projectKey=privacy-shield
+
       - name: Package executable and ZIP
         shell: pwsh
         env:
