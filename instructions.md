@@ -288,6 +288,8 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Prepare a tracked-file snapshot for the required SonarQube scan without Git metadata. | The owner approved this approach after JGit's SHA-256 incompatibility blocked CI; Git blame and history will be unavailable to the scan. |
+| 2026-12-26 | Keep SonarQube scanning required for release while investigating Git compatibility. | The owner chose not to bypass the scan after CI encountered the SHA-256 Git metadata failure. |
 | 2026-12-26 | Compare resolved shortcut target paths in the round-trip test. | Windows may return the long spelling of a target saved with an equivalent 8.3 short path; CI exposed the false failure. |
 | 2026-12-26 | Configure the checkout step to initialize a SHA-256 Git repository. | CI checkout failed because this repository uses SHA-256 object IDs while the runner's default Git initialization uses SHA-1; a local SHA-256 fetch succeeds. |
 | 2026-12-26 | Accept PS-05 and advance `VERSION` and the Cargo package to `0.3.0`. | The owner validated shortcut export and authorized committing and pushing the completed work. |
@@ -423,7 +425,21 @@ locally with a short-path temporary directory. The test now compares canonical
 paths; all 25 unit and two resource tests pass with a short-path temporary
 directory, and the local release build succeeds. The owner reviewed and
 authorized committing and pushing the test fix for another CI run. The release
-build, SonarQube scan, and release assets remain unverified in CI.
+build and tests passed in run 9, but the SonarQube scanner failed while reading
+the SHA-256 Git shallow file. Packaging and release were skipped; PS-07 remains
+blocked on a compatible scanning approach. The owner chose to retain the scan
+as a release requirement. JGit's SHA-256 support request remains open:
+https://github.com/eclipse-jgit/jgit/issues/73. A local `git archive` probe
+produced all 48 tracked files with exact committed contents and no Git metadata
+or untracked files. Snapshot scanning would omit Git blame/history; an actual
+SonarQube scan using that snapshot has not been run. The owner approved
+implementing the snapshot workflow for review. The uncommitted workflow now
+archives tracked regular files outside the checkout, disables SCM integration
+for the scan, and keeps the scan required. Its actual preparation step was
+tested locally: all 48 files matched committed contents, no Git metadata was
+copied, and an existing destination caused an explicit failure. Workflow YAML
+and matching scan conditions also passed local checks. The owner reviewed and
+authorized committing and pushing the workflow for a live CI scan.
 
 ### Implementation plan
 

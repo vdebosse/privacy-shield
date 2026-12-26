@@ -63,6 +63,26 @@ jobs:
       - name: Build release
         run: cargo build --locked --release --target x86_64-pc-windows-msvc
 
+      - name: Prepare tracked source for SonarQube
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        run: |
+          $modes = @(git ls-tree -r --format='%(objectmode)' HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect tracked files.' }
+          if ($modes.Count -eq 0 -or @($modes | Where-Object { $_ -notin @('100644', '100755') }).Count -gt 0) {
+            throw 'The scan snapshot supports only tracked regular files.'
+          }
+          $source = Join-Path $env:RUNNER_TEMP 'privacy-shield-sonar-source'
+          $archive = Join-Path $env:RUNNER_TEMP 'privacy-shield-sonar-source.tar'
+          if ((Test-Path -LiteralPath $source) -or (Test-Path -LiteralPath $archive)) {
+            throw 'The scan snapshot destination already exists.'
+          }
+          New-Item -ItemType Directory -Path $source -ErrorAction Stop | Out-Null
+          git -c core.autocrlf=false archive --format=tar --output=$archive HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not archive tracked files.' }
+          tar -xf $archive -C $source
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract the scan snapshot.' }
+
       - name: SonarQube scan
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: SonarSource/sonarqube-scan-action@v6
@@ -70,7 +90,11 @@ jobs:
           SONAR_HOST_URL: https://sonarqube.tryde.dyndns.org
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
-          args: -Dsonar.projectKey=privacy-shield
+          projectBaseDir: ${{ runner.temp }}\privacy-shield-sonar-source
+          args: >-
+            -Dsonar.projectKey=privacy-shield
+            -Dsonar.scm.disabled=true
+            -Dsonar.scm.exclusions.disabled=true
 
       - name: Package executable and ZIP
         shell: pwsh
