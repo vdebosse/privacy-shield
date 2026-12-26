@@ -1,4 +1,4 @@
-# Taskaic Agent Guide
+# Agent Guide
 
 How any AI agent should work on this repository, whatever the model or harness (Claude Code, Codex, Gemini CLI, Cursor, Aider, a plain chat, or a person).
 
