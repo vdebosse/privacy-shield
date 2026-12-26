@@ -288,6 +288,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Configure the checkout step to initialize a SHA-256 Git repository. | CI checkout failed because this repository uses SHA-256 object IDs while the runner's default Git initialization uses SHA-1; a local SHA-256 fetch succeeds. |
 | 2026-12-26 | Accept PS-05 and advance `VERSION` and the Cargo package to `0.3.0`. | The owner validated shortcut export and authorized committing and pushing the completed work. |
 | 2026-12-26 | Remove right-click menu activation; keep the `...` button as the way to open the panel menu. | The owner reported unreliable right-click behavior and requested the button action only. |
 | 2026-12-26 | Add UC-10 and PS-09 for controls that brighten on pointer entry and fade to a visible silhouette on exit. | The owner requested less distracting controls while retaining discoverability and touch access. |
@@ -362,7 +363,7 @@ cursor for `HTCAPTION` and retains native resize cursors. Formatting, all 18
 Windows-target tests, and the 324,096-byte release build passed. Commit `ab3a583`
 is on `main`.
 
-PS-04 implementation is in the working tree: the localized context menu uses
+PS-04 implementation: the localized context menu uses
 the shared six-color palette, and the native custom-color dialog starts with
 the panel's current color and retains custom swatches per process. Choosing a
 color updates only that panel; cancel leaves it unchanged. Context-menu Close
@@ -389,7 +390,7 @@ Unit tests cover layout, hit testing, color contrast, and minimum size; the
 owner confirmed that the requested control validation checks passed and
 authorized committing and pushing PS-04.
 
-PS-05 implementation is accepted. The localized menu opens a
+PS-05 implementation was accepted and pushed as `5bce54b`. The localized menu opens a
 native Save dialog with overwrite confirmation and writes a Windows `.lnk`
 whose arguments capture the live panel bounds and exact color. Cancellation
 does not write a file; non-`.lnk` destinations and save failures are reported.
@@ -403,12 +404,20 @@ The owner authorized committing and pushing this work.
 UC-10 / PS-09 is planned, not implemented. Complete it before PS-06 final
 acceptance; it must not alter the panel's opacity or disable touch controls.
 
-Right-click menu activation is removed in the working tree; the `...` button
+Right-click menu activation was removed in `5bce54b`; the `...` button
 still opens the menu. The menu-routing test covers button requests and client
 and non-client right-click messages. Formatting, 25 unit tests, two resource
 integration tests, and the 343,040-byte Windows release build passed. The owner
 validated right-click, menu actions, and panel manipulation and authorized
 committing and pushing the change.
+
+PS-07: the push of PS-05 triggered workflow run 7, which failed at checkout:
+the runner initialized a SHA-1 repository and could not fetch the SHA-256 commit.
+Local probes reproduced the failure with SHA-1 and checked out the same commit
+using `GIT_DEFAULT_HASH=sha256`; Ruby parsed the updated workflow YAML. The
+owner reviewed the checkout-scoped fix and authorized committing and pushing it
+for a live run. The GitHub build, SonarQube scan, and release assets remain
+unverified.
 
 ### Implementation plan
 
