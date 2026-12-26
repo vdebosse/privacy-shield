@@ -45,6 +45,8 @@ on the screen-sharing or recording software.
   current panel's position, size, and color.
 - Display application text in English or French according to the current
   user's Windows display language.
+- Provide an illustrated English and French user manual in the repository's
+  GitHub Wiki.
 - Keep multiple launches independent and work across the virtual desktop,
   including mixed-DPI monitors and monitors positioned to the left or above the
   primary monitor.
@@ -232,6 +234,17 @@ arguments; there is no automatic saved configuration.
   resizing, and the controls' existing actions keep working.
   If the pointer re-enters during a fade-out or leaves during a fade-in, the
   transition reverses smoothly.
+- **User manual (UC-11):** a user can consult a manual in English or French
+  in the repository's GitHub Wiki and navigate between the two languages.
+  Both versions cover the same current functionality: obtaining and launching
+  the application, using and closing panels, colors, shortcut export, CLI
+  options and help, language behavior, and the visual-overlay privacy
+  limitation. Illustrate relevant steps with the supplied
+  [example screenshots](docs/examples/) of multiple panels, the menu, the
+  custom-color dialog and result, and help, with descriptive alternative text.
+  Check screenshots for sensitive content and suitability before publication;
+  do not publish personal or sensitive screen content. Keep both versions
+  current as behavior changes, and link to the published manual from the README.
 - **Multi-monitor:** allow normal virtual-desktop coordinates, including
   negative x/y values. Per-Monitor V2 awareness keeps geometry expressed in
   physical pixels.
@@ -263,7 +276,7 @@ arguments; there is no automatic saved configuration.
 | M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
 | M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
 | M5 — Shortcut export | Export the current panel as a Windows shortcut using the button-opened menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
-| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-10 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
+| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-11 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
 
 ## 9. Brand
 
@@ -288,6 +301,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Add UC-11 and PS-10 for an illustrated English/French user manual in the repository's GitHub Wiki. | The owner requested bilingual wiki documentation and supplied example screenshots. |
 | 2026-12-26 | Keep the README focused on the current implementation and maintain release history in `CHANGELOG.md`. | The owner requested removing milestone tracking from the README and keeping a separate changelog. |
 | 2026-12-26 | Prepare a tracked-file snapshot for the required SonarQube scan without Git metadata. | The owner approved this approach after JGit's SHA-256 incompatibility blocked CI; Git blame and history will be unavailable to the scan. |
 | 2026-12-26 | Keep SonarQube scanning required for release while investigating Git compatibility. | The owner chose not to bypass the scan after CI encountered the SHA-256 Git metadata failure. |
@@ -449,7 +463,9 @@ complete; PS-08 language validation and PS-09 control fading remain.
 Documentation now describes the current implementation in the README and
 records released changes and a concise Git-history-based summary of development
 before the first published release in `CHANGELOG.md`. Keep both current as the
-product changes; the PS-08 and PS-09 implementation plan is unchanged.
+product changes. UC-11 / PS-10 is planned: the owner supplied example images
+for an English/French wiki manual; the manual has not yet been written or
+published.
 
 ### Implementation plan
 
@@ -460,10 +476,11 @@ product changes; the PS-08 and PS-09 implementation plan is unchanged.
 | PS-03 | DONE | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover all hit zones, signed coordinates, and minimum size; the owner requested the completed work be pushed. |
 | PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
 | PS-05 | DONE | Export current panel configuration as a Windows shortcut through the menu and a native Save dialog. | UC-08; UC-02, UC-07 | Round-trip and failed-save tests passed; the owner validated shortcut launch, cancellation, and overwrite confirmation. |
-| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-10; all NFRs | After PS-09, verify standalone `.exe` acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-11; all NFRs | After PS-09 and PS-10, verify acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | DONE | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Runs 10 and 11 passed and published `v0.3.10` and `v0.3.11`; the owner validated both downloads and the version for run 10. |
 | PS-08 | TODO | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Test English, French variants, unsupported languages and detection failure; verify translated menus/errors, stable CLI syntax, and launch-time language changes on Windows. |
 | PS-09 | TODO | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Test pointer entry/exit and transition reversal, light/dark colors, touch activation without hover, and unchanged opacity, move/resize and menu/close behavior. Obtain owner visual validation before final release acceptance. |
+| PS-10 | TODO | Prepare and publish illustrated English and French user manuals in the GitHub Wiki. | UC-11 | Review the supplied images for suitability and sensitive content, draft equivalent manuals, obtain owner approval before publishing, then verify both wiki versions, language navigation, image and README links, and owner validation. |
 
 Status semantics:
 
@@ -493,6 +510,7 @@ Privacy Shield/
   .github/workflows/           Windows build, test, and release workflow
   docs/
     Privacy Shield - Use Cases & Architecture.pdf
+    examples/                  owner-supplied manual illustrations
     src/
       privacy-shield-use-cases-architecture.md
   src/                         Rust application modules (M1)
