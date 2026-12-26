@@ -13,11 +13,16 @@ for all published builds.
 - Add a per-panel position and size lock, unlocked on launch.
 - Add an About dialog with application details and a repository link.
 - Add color swatches and action icons to the panel menu.
+- Publish an illustrated user manual in English and French in the GitHub Wiki.
 
 ### Changed
 
 - Advance the version baseline to 1.0.0.
 - Group color, export, lock, About, and close menu commands with separators.
+- Refresh the extracted use-case and architecture document for the current release.
+- Publish GitHub release notes directly from the Unreleased changelog section.
+- Maintain manual illustrations in the Wiki rather than the main repository.
+- Synchronize README usage and release details with the current project.
 
 ### Fixed
 

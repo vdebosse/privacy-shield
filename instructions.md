@@ -242,9 +242,9 @@ arguments; there is no automatic saved configuration.
   Both versions cover the same current functionality: obtaining and launching
   the application, using and closing panels, colors, shortcut export, CLI
   options and help, language behavior, and the visual-overlay privacy
-  limitation. Illustrate relevant steps with the supplied
-  [example screenshots](docs/examples/) of multiple panels, the menu, the
-  custom-color dialog and result, and help, with descriptive alternative text.
+  limitation. Illustrate relevant steps with the screenshots maintained in the
+  Wiki repository: multiple panels, the menu, the custom-color dialog and
+  result, and help, with descriptive alternative text.
   Check screenshots for sensitive content and suitability before publication;
   do not publish personal or sensitive screen content. Keep both versions
   current as behavior changes, and link to the published manual from the README.
@@ -271,8 +271,8 @@ arguments; there is no automatic saved configuration.
   physical pixels.
 - **CLI:** support `--help`, `--x`, `--y`, `--w`/`--width`, `--h`/`--height`, and
   `--color`; options with values accept space-separated and equals forms.
-  Width and height must be at least 20. Hex colors use `#RRGGBB`; names are the
-  palette names above.
+  Width and height must be positive; sizes below the DPI-scaled control minimum
+  are enlarged. Hex colors use `#RRGGBB`; names are the palette names above.
   An invalid value or missing value resets only that option's field to its
   default; an unknown option is ignored. Either case produces one concise error
   message suggesting `--help`, and other valid options are retained. Without
@@ -322,6 +322,17 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Align the README with current usage and release behavior, and correct the stale CLI minimum-size statement. | The owner requested README synchronization; the parser accepts positive sizes and the window enlarges them to fit its controls. |
+| 2026-12-27 | Remove the example images from the main repository and maintain the published illustrations in the Wiki. | The owner requested removing duplicate examples and approved deleting the older cropped image that was not published. |
+| 2026-12-27 | Use the `CHANGELOG.md` Unreleased section as the GitHub Release notes instead of `--generate-notes`. | The owner reported that automatic branch-comparison links replace the literal release changelog. |
+| 2026-12-26 | Prefix the Wiki manual titles with language codes and display privacy limitations in compact informational panels. | The owner requested `[EN]` and `[FR]` titles and smaller privacy notices. |
+| 2026-12-26 | Use flag-labelled named manual pages and retain Wiki Home as a language selector. | The owner requested language-specific page titles without redundant in-page titles and chose a selector because GitHub derives titles from filenames. |
+| 2026-12-26 | Refresh the extracted use-case and architecture document to separate original PDF facts from the current implementation and recorded release baseline. | The existing extracted document described only PS-01 through PS-02 status and omitted the implemented UC-08 through UC-15 features. |
+| 2026-12-26 | Maintain the manuals only in the GitHub Wiki repository and add captions beneath their illustrations. | The owner requested removing the local `docs/wiki/` copies and captioning every picture. |
+| 2026-12-26 | Publish the approved bilingual manuals and selected cropped illustrations to the initialized GitHub Wiki. | The owner explicitly approved replacing the placeholder Home page and publishing the manuals and images. |
+| 2026-12-26 | Use the owner's cropped faded-controls example in the local bilingual drafts; omit the older cropped example. | The owner removed the unrelated donation details, and the newer image illustrates both panels and faded controls. |
+| 2026-12-26 | Draft the English and French wiki pages locally under `docs/wiki/`, using local screenshot references until publication. | The owner requested PS-10; local review precedes publication, and wiki navigation and image links must be adapted and verified when publishing. |
+| 2026-12-26 | Hold the full-page examples back from publication pending a suitable replacement or crop. | They include unrelated third-party webpage and donation details; the older example also shows a superseded menu. |
 | 2026-12-26 | Reserve the updated menu and faded-controls example screenshots for PS-10 rather than including them in the review-fixes commit. | The owner supplied updated wiki illustrations and requested keeping them for the manual. |
 | 2026-12-26 | Transfer panel state to the window only during successful creation, report message-loop failures, and preserve exact Win32 resource identifiers while addressing strict Clippy findings. | The owner requested fixes for the Rust review findings without changing normal panel behavior. |
 | 2026-12-26 | Keep the Rust best-practices review behavior-preserving and document non-obvious Win32 and COM conventions; report pre-existing findings separately. | The owner requested a code review and explanatory comments, not behavioral fixes. |
@@ -370,6 +381,24 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+README synchronization updates usage, localization, CLI fallback, and release
+notes to reflect the current project. The stale CLI minimum-size statement was
+corrected to match the parser and the control-fitting behavior. `git diff
+--check` passed, local README links resolve, and both Wiki manual links and the
+latest-release link returned HTTP 200. The owner validated the README and
+authorized a documentation commit.
+
+Release notes now use the literal `CHANGELOG.md` Unreleased section. The
+Windows workflow checks out the source in the release job, extracts that
+section into `release-notes.md`, and passes the file to `gh release create`
+instead of using `--generate-notes`. Automated end-to-end validation remains
+dependent on a workflow run or a local GitHub CLI test.
+
+Documentation refresh in progress: `docs/src/privacy-shield-use-cases-architecture.md`
+now records the `1.0.0` package baseline, the latest published `0.3.12` release,
+UC-08 through UC-15, the current Rust layout, and PS-06 acceptance remaining
+open. Verify the updated document for source-fact and implementation separation.
 
 Current state: PS-01 and PS-02 were validated and merged to `main` in PRs #1
 (`85c11bb`) and #2 (`23a14b6`). PS-03 was pushed directly to `main` in
@@ -575,9 +604,32 @@ The owner is asked to launch `target\x86_64-pc-windows-msvc\release\PrivacyShiel
 check move/resize, menu and About, and close/reopen the panel. Error paths are
 covered by automated tests. The owner reported that validation passed and
 authorized committing the review and fixes. PS-10 and PS-06 remain open.
-The owner's updated `docs/examples/menu.png` and new
-`docs/examples/two-panels-over-page-faded-out.png` are reserved, uncommitted,
-for PS-10; review their suitability and sensitive content before wiki use.
+At that point, the owner's updated menu and faded-controls screenshots were
+reserved for PS-10 and reviewed for suitability and sensitive content.
+
+PS-10 is in progress. The owner cropped the full-page examples to remove
+donation details and the outdated menu. The manual uses the newer faded-controls
+example; the older cropped image is not used. Screenshots retain sample webpage
+text. The owner initialized the GitHub Wiki and approved publication. Wiki
+commit `237fb7d` published both manuals and five selected illustrations.
+Both public pages returned HTTP 200, language navigation was checked, and all
+five image URLs returned HTTP 200. The README links to both languages locally;
+its published version awaits an authorized main-repository commit and push.
+The owner requested removing the local manual copies and adding image captions;
+maintain manual content only in the Wiki repository. Wiki commit `ee6689b`
+published captions for all five images in both languages. The owner requested
+flag-labelled page titles, removal of duplicate headings, and a Home language
+selector. Wiki commit `20a86c0` published these changes; the public selector
+and both titled pages were checked, including their language links and first
+sections. The owner then requested language-code titles and smaller
+informational privacy panels. Wiki commits `3d32343` and `6f445e5` published
+the revisions; both pages returned HTTP 200 with rendered informational panels
+and smaller text. The owner validated the published Wiki and README links.
+The owner requested removing the
+repository's example images, including the older cropped image not published
+in the Wiki. The published Wiki remains the source for manual illustrations.
+The owner validated the removal and authorized a documentation commit; a push
+requires separate authorization.
 
 ### Implementation plan
 
@@ -592,7 +644,7 @@ for PS-10; review their suitability and sensitive content before wiki use.
 | PS-07 | DONE | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Runs 10 and 11 passed and published `v0.3.10` and `v0.3.11`; the owner validated both downloads and the version for run 10. |
 | PS-08 | IN PROGRESS | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Automated language-selection and CLI tests pass; the owner validated English and French. Windows required signing out, so an already-open panel across an in-session language switch remains unverified. |
 | PS-09 | DONE | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Automated fade and contrast tests pass; the owner validated pointer transitions, light/dark colors, opacity, interactions, and touch. |
-| PS-10 | TODO | Prepare and publish illustrated English and French user manuals in the GitHub Wiki. | UC-11 | Review the supplied images for suitability and sensitive content, draft equivalent manuals, obtain owner approval before publishing, then verify both wiki versions, language navigation, image and README links, and owner validation. |
+| PS-10 | IN PROGRESS | Prepare and publish illustrated English and French user manuals in the GitHub Wiki. | UC-11 | Review the supplied images for suitability and sensitive content, draft equivalent manuals, obtain owner approval before publishing, then verify both wiki versions, language navigation, image and README links, and owner validation. |
 | PS-11 | DONE | Add per-panel geometry lock, About dialog, and grouped menu commands. | UC-12–UC-14; UC-03–UC-10 | Automated tests and release build passed; the owner validated the requested behavior and authorized committing it. |
 | PS-12 | DONE | Add color swatches and command icons to the panel menu. | UC-15; UC-05, UC-08, UC-12–UC-14 | Automated tests and owner validation passed; the owner authorized commit and push. |
 
@@ -628,7 +680,6 @@ Privacy Shield/
   .github/workflows/           Windows build, test, and release workflow
   docs/
     Privacy Shield - Use Cases & Architecture.pdf
-    examples/                  owner-supplied manual illustrations
     src/
       privacy-shield-use-cases-architecture.md
   src/                         Rust application modules (M1)

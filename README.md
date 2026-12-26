@@ -23,8 +23,10 @@ your capture setup before relying on an overlay.
   back to visible silhouettes when it leaves.
 - Choose **Lock Position and Size** to prevent moving or resizing that panel;
   the menu then offers **Unlock Position and Size**. The menu and close controls
-  remain usable; new panels start unlocked, including those opened from shortcuts.
-- Open **About...** from the menu to see the version, author, and repository link.
+  remain usable, and pointer input does not pass through the locked panel.
+  New panels start unlocked, including those opened from shortcuts.
+- Open **About...** from the menu to see the application icon, build version,
+  author Vincent DEBOSSE, and a link to the repository.
 - Close a panel using its `X` button or the menu. Escape and Alt+F4 do not
   target the non-activating panel.
 - Export a Windows shortcut from the `...` menu to recreate that panel's
@@ -39,6 +41,7 @@ your capture setup before relying on an overlay.
 - Show application text in English or French, selected from the current user's
   Windows display language when each panel launches. Other languages fall back
   to English; already-running panels keep their language until restarted.
+  Windows controls the language of its native dialog elements.
 
 ## Getting started
 
@@ -48,7 +51,12 @@ Run the downloaded versioned executable, or extract and run
 `PrivacyShield.exe` from the ZIP; no installer is needed. Drag the panel's
 interior to move it, drag an edge or corner to resize it, and use the `...`
 and `X` controls to open the menu or close it. Run the executable again for
-another independent panel.
+another independent panel. The latest published release may not yet include
+all changes described here.
+
+For illustrated instructions, see the user manual in
+[English](https://github.com/vdebosse/privacy-shield/wiki/%5BEN%5D-User-manual)
+or [French](https://github.com/vdebosse/privacy-shield/wiki/%5BFR%5D-Manuel-utilisateur).
 
 ## Command line
 
@@ -69,9 +77,12 @@ Options with values support both `--option value` and `--option=value`. Width
 and height must be positive. The built-in English color names are Black,
 Dark Gray, White, Navy, Green, and Red; quote names containing spaces.
 Invalid or missing values fall back to the affected field's default; unknown
-options are ignored. Either case displays a concise error suggesting `--help`.
-Help uses ANSI formatting in a console and a plain-text dialog when no console
-is available. Errors shown without a console also use a standard dialog.
+options are ignored. Either case displays a concise error suggesting `--help`
+and retains other valid values. If an option is repeated, its last value wins,
+including a fallback to the default if that value is invalid.
+Help takes precedence over other options and uses ANSI formatting in a console
+or a plain-text dialog when no console is available. Errors shown without a
+console also use a standard dialog.
 
 For example, in PowerShell with the executable extracted from the ZIP:
 
@@ -117,10 +128,11 @@ Successful pushes to `main` publish both files in a GitHub Release; pull
 requests and manual runs do not publish releases.
 
 The executable's Windows Details show the version and product information.
-Local builds use [VERSION](VERSION); CI uses the workflow run number as the
-patch component and checks that the embedded version matches the artifact name.
-Failed runs consume numbers, and a re-run cannot replace an existing release.
-Each version component must be at most 65535.
+Local builds use the [VERSION](VERSION) baseline (`1.0.0`); CI uses the workflow
+run number as the patch component and checks that the embedded version matches
+the artifact name. GitHub Release notes come from the Unreleased section of the
+changelog. Failed runs consume numbers, and a re-run cannot replace an existing
+release. Each version component must be at most 65535.
 
 - [Changelog](CHANGELOG.md)
 - [Project instructions and implementation plan](instructions.md)
