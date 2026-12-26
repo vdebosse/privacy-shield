@@ -147,8 +147,9 @@ window/menu lifecycle; use RAII wrappers where practical.
   executable. Local builds use `VERSION`; CI builds use the workflow-generated
   `MAJOR.MINOR.RUN_NUMBER` so Explorer and release assets agree. Windows version
   components are limited to 65535; reject versions that cannot be represented.
-- M1 has added the Cargo project, lockfile, and expected `PrivacyShield.exe`
-  target. An actual GitHub Actions build and release remain unverified.
+- GitHub Actions run 10 built and published release `v0.3.10`; the owner
+  validated both downloadable assets and their version. A subsequent version
+  increment remains unverified.
 
 ## 5. Data model
 
@@ -348,15 +349,14 @@ the help dialog's appearance, not milestone acceptance. English and French
 language selection and help text have unit tests; English dialog display has
 not been manually verified.
 
-The owner validated PS-01 and the executable version details. PR #1 is merged;
-the actual GitHub Actions build and release run remains unverified.
+The owner validated PS-01 and the executable version details. PR #1 is merged.
 
 PS-02 is complete: the native Win32 panel enables Per-Monitor V2, creates a
 borderless topmost tool window, paints its configured color, and shows the
 standard arrow cursor by default. Local formatting, tests, and a release build
 passed, and the owner manually validated the panel. The remote GitHub Actions
-run did not reach build or scan steps because checkout failed; SonarQube remains
-unverified and requires the configured `SONAR_TOKEN` secret and server access.
+run did not reach build or scan steps because checkout failed. Later CI results
+are recorded under PS-07 below.
 
 PS-03 is complete: native non-client hit-testing handles interior dragging and
 six-pixel edge/corner resize zones; minimum tracking size is 20×20 pixels, and
@@ -427,19 +427,23 @@ directory, and the local release build succeeds. The owner reviewed and
 authorized committing and pushing the test fix for another CI run. The release
 build and tests passed in run 9, but the SonarQube scanner failed while reading
 the SHA-256 Git shallow file. Packaging and release were skipped; PS-07 remains
-blocked on a compatible scanning approach. The owner chose to retain the scan
+blocked on a compatible scanning approach at that point. The owner chose to retain the scan
 as a release requirement. JGit's SHA-256 support request remains open:
 https://github.com/eclipse-jgit/jgit/issues/73. A local `git archive` probe
 produced all 48 tracked files with exact committed contents and no Git metadata
 or untracked files. Snapshot scanning would omit Git blame/history; an actual
 SonarQube scan using that snapshot has not been run. The owner approved
-implementing the snapshot workflow for review. The uncommitted workflow now
+implementing the snapshot workflow for review. The workflow now
 archives tracked regular files outside the checkout, disables SCM integration
 for the scan, and keeps the scan required. Its actual preparation step was
 tested locally: all 48 files matched committed contents, no Git metadata was
 copied, and an existing destination caused an explicit failure. Workflow YAML
 and matching scan conditions also passed local checks. The owner reviewed and
 authorized committing and pushing the workflow for a live CI scan.
+Run 10 passed checkout, tests, release build, SonarQube scan, packaging and
+publication. Release `v0.3.10` lists both the EXE and ZIP assets. The owner
+validated both downloads and the version; a subsequent successful version
+increment remains unverified.
 
 ### Implementation plan
 

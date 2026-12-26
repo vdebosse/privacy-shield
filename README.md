@@ -124,8 +124,8 @@ Planned:
 The Windows workflow checks formatting, runs tests, and builds an x64 MSVC
 release before uploading the `.exe` and `.zip` as Actions artifacts.
 Successful pushes to `main` will also publish both files in a GitHub Release;
-pull requests and manual runs do not publish releases. An actual GitHub build
-and release have not yet been verified.
+pull requests and manual runs do not publish releases. GitHub Actions run 10
+published release `v0.3.10`; the owner validated both assets and the version.
 
 The tracked [VERSION](VERSION) file is `0.3.0` following PS-05 acceptance. After
 each milestone is accepted, increment its minor component while keeping the
