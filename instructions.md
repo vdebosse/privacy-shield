@@ -147,9 +147,8 @@ window/menu lifecycle; use RAII wrappers where practical.
   executable. Local builds use `VERSION`; CI builds use the workflow-generated
   `MAJOR.MINOR.RUN_NUMBER` so Explorer and release assets agree. Windows version
   components are limited to 65535; reject versions that cannot be represented.
-- GitHub Actions run 10 built and published release `v0.3.10`; the owner
-  validated both downloadable assets and their version. A subsequent version
-  increment remains unverified.
+- GitHub Actions runs 10 and 11 published releases `v0.3.10` and `v0.3.11`.
+  The owner validated both assets and the version for `v0.3.10`.
 
 ## 5. Data model
 
@@ -289,6 +288,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Keep the README focused on the current implementation and maintain release history in `CHANGELOG.md`. | The owner requested removing milestone tracking from the README and keeping a separate changelog. |
 | 2026-12-26 | Prepare a tracked-file snapshot for the required SonarQube scan without Git metadata. | The owner approved this approach after JGit's SHA-256 incompatibility blocked CI; Git blame and history will be unavailable to the scan. |
 | 2026-12-26 | Keep SonarQube scanning required for release while investigating Git compatibility. | The owner chose not to bypass the scan after CI encountered the SHA-256 Git metadata failure. |
 | 2026-12-26 | Compare resolved shortcut target paths in the round-trip test. | Windows may return the long spelling of a target saved with an equivalent 8.3 short path; CI exposed the false failure. |
@@ -442,8 +442,14 @@ and matching scan conditions also passed local checks. The owner reviewed and
 authorized committing and pushing the workflow for a live CI scan.
 Run 10 passed checkout, tests, release build, SonarQube scan, packaging and
 publication. Release `v0.3.10` lists both the EXE and ZIP assets. The owner
-validated both downloads and the version; a subsequent successful version
-increment remains unverified.
+validated both downloads and the version. Run 11 also passed and published
+`v0.3.11` with both assets, confirming the build-version increment. PS-07 is
+complete; PS-08 language validation and PS-09 control fading remain.
+
+Documentation now describes the current implementation in the README and
+records released changes and a concise Git-history-based summary of development
+before the first published release in `CHANGELOG.md`. Keep both current as the
+product changes; the PS-08 and PS-09 implementation plan is unchanged.
 
 ### Implementation plan
 
@@ -455,7 +461,7 @@ increment remains unverified.
 | PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
 | PS-05 | DONE | Export current panel configuration as a Windows shortcut through the menu and a native Save dialog. | UC-08; UC-02, UC-07 | Round-trip and failed-save tests passed; the owner validated shortcut launch, cancellation, and overwrite confirmation. |
 | PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-10; all NFRs | After PS-09, verify standalone `.exe` acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
-| PS-07 | IN PROGRESS | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Workflow syntax and synthetic version/package/release checks pass; after M1, verify an actual GitHub run, both downloadable release assets, version increments, and owner validation. |
+| PS-07 | DONE | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Runs 10 and 11 passed and published `v0.3.10` and `v0.3.11`; the owner validated both downloads and the version for run 10. |
 | PS-08 | TODO | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Test English, French variants, unsupported languages and detection failure; verify translated menus/errors, stable CLI syntax, and launch-time language changes on Windows. |
 | PS-09 | TODO | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Test pointer entry/exit and transition reversal, light/dark colors, touch activation without hover, and unchanged opacity, move/resize and menu/close behavior. Obtain owner visual validation before final release acceptance. |
 
@@ -479,6 +485,7 @@ Privacy Shield/
   agent.md
   instructions.md
   README.md
+  CHANGELOG.md                 user-facing changes and release history
   VERSION                      milestone version baseline for CI releases
   icon.png, icon.ico           supplied artwork and multi-resolution Windows icon
   privacy-shield.rc            Windows executable icon resource
@@ -506,6 +513,11 @@ generated build output.
 
 - Follow [agent.md](agent.md), keep changes focused, and update this file's
   decision log and progress at each handover.
+- Keep [README.md](README.md) focused on current behavior and usage, not
+  milestone status. Record meaningful changes in [CHANGELOG.md](CHANGELOG.md)
+  under Unreleased as they are made; move them under a verified published
+  version when recording that release. Automated builds with no meaningful
+  changes need not receive a separate entry.
 - Keep CLI parsing/configuration testable without opening a native window.
 - Avoid heavyweight GUI frameworks and runtime services; add dependencies only
   when the implementation justifies them.

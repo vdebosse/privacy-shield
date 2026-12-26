@@ -1,0 +1,36 @@
+# Changelog
+
+Meaningful changes are recorded under Unreleased until a published release is
+verified. Automated build-only releases with no meaningful changes may be
+omitted. See [GitHub Releases](https://github.com/vdebosse/privacy-shield/releases)
+for all published builds.
+
+## Unreleased
+
+### Changed
+
+- Updated the README to describe the current application and moved release
+  history into this changelog.
+
+## [0.3.11] - 2026-12-26
+
+### Changed
+
+- Updated the documentation to record the first successful CI release.
+
+## [0.3.10] - 2026-12-26
+
+First published Windows x64 executable and ZIP.
+
+### Development before release
+
+- Established the project architecture and Windows build and release workflow.
+- Added Rust command-line configuration, help, and English/French text.
+- Created independent opaque, topmost panels with native move and resize.
+- Added palette and custom colors, menu and close controls, and shortcut export;
+  replaced right-click menu activation with the `...` button.
+- Fixed CI checkout and shortcut-path testing, and enabled SonarQube scanning
+  of tracked files without Git blame/history.
+
+[0.3.11]: https://github.com/vdebosse/privacy-shield/releases/tag/v0.3.11
+[0.3.10]: https://github.com/vdebosse/privacy-shield/releases/tag/v0.3.10
