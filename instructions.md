@@ -388,8 +388,10 @@ build, tests, scan, and packaging, but the release checkout failed before
 creating a tag or release. The release checkout now uses the existing SHA-256
 initialization setting. A PowerShell check confirms both checkouts specify it;
 an isolated SHA-256 Git initialization and fetch of HEAD passed, as did
-`git diff --check`. The owner validated the fix and authorized commit and push;
-the subsequent workflow run must verify the complete publishing workflow.
+`git diff --check`. The owner validated the fix and authorized commit and push.
+Run 52026075286 passed both jobs and published `v1.0.15` with EXE and ZIP
+assets and the changelog notes. GitHub emitted Node.js action deprecation
+warnings, but they did not fail the run.
 
 README synchronization updates usage, localization, CLI fallback, and release
 notes to reflect the current project. The stale CLI minimum-size statement was
