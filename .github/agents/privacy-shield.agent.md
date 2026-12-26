@@ -1,5 +1,5 @@
 ---
-name: Privacy Sheild
+name: Privacy Shield
 description: Work on Privacy Shield using its repository guide, tests, and owner-validation workflow.
 ---
 
