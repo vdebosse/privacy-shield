@@ -1,0 +1,408 @@
+# Privacy Shield: Project Instructions
+
+Version 1
+
+This file is the source of truth for what to build. It is written to be read by
+any AI model or coding harness, or by a person. Read [agent.md](agent.md) first
+for how to work; read this file for what to build.
+
+The original product specification is
+[Privacy Shield - Use Cases & Architecture.pdf](docs/Privacy%20Shield%20-%20Use%20Cases%20%26%20Architecture.pdf).
+Its extracted requirements and provenance are recorded in
+[docs/src/privacy-shield-use-cases-architecture.md](docs/src/privacy-shield-use-cases-architecture.md).
+If something here is unclear or contradicts the code, do not guess silently:
+record the choice in section 11 (Decision log).
+
+## 1. Product summary
+
+Privacy Shield is a small, native Windows desktop utility written in Rust. Each
+launch creates one frameless, solid-color, always-on-top rectangle that a user
+can move and resize to visually cover a region of the desktop. A command-line
+interface supports scripted geometry and color; a right-click menu supports
+interactive color changes and exporting the current panel as a shortcut. Each
+process owns one independent panel, so users can run multiple panels at once.
+
+This is a visual overlay, not secure redaction: it does not erase, encrypt, or
+otherwise protect the underlying screen content, and capture behavior depends
+on the screen-sharing or recording software.
+
+## 2. Scope
+
+### Goals
+
+- Support Windows 10 version 1607 or later and Windows 11 on x64 for v1.
+- Open one borderless, opaque, topmost panel per process, with no taskbar button
+  or unnecessary window chrome.
+- Support command-line position (`--x`, `--y`), size (`--w`/`--width`,
+  `--h`/`--height`), and color (`--color`) options, in both `--name value` and
+  `--name=value` forms.
+- Provide `--help` with syntax, all available options, and usage examples.
+- Support `#RRGGBB` colors and case-insensitive names for the built-in palette.
+- Allow the user to drag the panel, resize all edges and corners, change its
+  color from a right-click menu, open the native custom-color dialog, and close
+  only that panel.
+- Export a Windows shortcut from the right-click menu that recreates the
+  current panel's position, size, and color.
+- Display application text in English or French according to the current
+  user's Windows display language.
+- Keep multiple launches independent and work across the virtual desktop,
+  including mixed-DPI monitors and monitors positioned to the left or above the
+  primary monitor.
+- Ship a portable, standalone `.exe` with no separate runtime or installer.
+- Keep the release binary under 2 MB if practical, per-instance memory under
+  15 MB, and startup under 100 ms as optimization targets rather than
+  unverified guarantees.
+
+### Non-goals for v1
+
+- Securely redacting screen contents, controlling capture software, or
+  guaranteeing what a particular recording/sharing product captures.
+- Cross-platform support, a service, IPC, a single-instance coordinator, or
+  automatic persistence of panel layouts.
+- Transparency, rounded corners, animated effects, profiles, tray controls,
+  global hotkeys, or a full settings window.
+- An installer, auto-updater, code-signing pipeline, or x86 release.
+
+## 3. Key decisions
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Language and native UI | Rust with the `windows` (`windows-rs`) crate and direct Win32 APIs | The source specification recommends Rust as a compact, memory-safe alternative to raw C/C++; direct Win32 avoids a heavyweight UI runtime. |
+| CLI implementation | Parse arguments with the Rust standard library; do not add a CLI framework for v1 | The option set is small and avoiding an extra dependency supports the compact standalone goal. |
+| Default panel | `x=100`, `y=100`, `width=300`, `height=200`, color `#1E1E1E` | Size and color follow the examples in the source; a predictable near-origin position is the simplest defined default. |
+| Coordinates and size | Signed virtual-desktop pixel coordinates for x/y; positive pixel dimensions with a 20×20 minimum | Supports monitors left/above the primary display and prevents an unrecoverably small window. |
+| Invalid CLI values | Fall back per field to that field's default; ignore unknown options; show one concise startup error | Meets the graceful-fallback requirement while giving interactive users feedback; valid supplied fields remain useful. |
+| Built-in palette | Black `#000000`, Dark Gray `#404040`, White `#FFFFFF`, Navy `#000080`, Green `#008000`, Red `#FF0000` | Provides the curated swatches from the source and makes named CLI colors deterministic. |
+| DPI behavior | Per-Monitor V2 awareness; CLI geometry is in physical desktop pixels | Makes requested coordinates predictable across mixed-scaling monitors. |
+| Executable target | x64 Windows MSVC release with the MSVC CRT statically linked when supported | Targets the documented standalone Windows executable without adding a runtime installer. |
+| Shortcut export | Save a Windows `.lnk` to a user-selected location, targeting the current executable with CLI arguments for the current panel bounds and RGB color | A native shortcut reuses the existing CLI without introducing a separate layout format or background service. |
+| Application language | Select English or French from the current user's Windows display language at each launch; use English for unsupported languages | The owner requested Windows display-language matching, with changes applied on launch. English is the v1 fallback. |
+| Build and release version | Start with `0.0.0` in `VERSION`; retain its major version, increase its minor version when a milestone is accepted, and use the GitHub Actions workflow run number as the patch/build component | The owner requested SemVer versions with a minor increment per milestone and a new build number per workflow run. Re-runs are retries of the same build. |
+| Automated release | Build and test on Windows; publish an `.exe` and `.zip` on every successful push to `main` | The owner explicitly requested automatic GitHub Releases. Pull requests and manual runs validate and upload workflow artifacts without publishing. |
+
+## 4. Architecture
+
+Each invocation is a single-process, event-driven Win32 program. There is no
+shared process state or IPC.
+
+1. **Entry point and configuration:** read Unicode command-line arguments and
+   produce a validated `ShieldConfig` containing position, dimensions, and RGB
+   color. Select the application language at launch before reporting invalid
+   options once and using defaults for invalid fields.
+2. **DPI and window initialization:** enable Per-Monitor V2 DPI awareness before
+   creating windows; register the window class and create a borderless
+   `WS_POPUP` window with `WS_EX_TOPMOST` and tool-window behavior.
+3. **Window procedure:** paint the client area with the current solid color;
+   use non-client hit testing for native move/resize behavior; enforce minimum
+   dimensions; handle close and menu commands.
+4. **Context menu:** show the named swatches, Custom Color, Export Shortcut,
+   and Close on right-click. Apply colors immediately; use the native Windows
+   color chooser for a custom color.
+5. **Message loop and cleanup:** dispatch events until that process's window is
+   closed, then release owned GDI/menu resources.
+6. **Shortcut export:** capture the live panel's physical-pixel bounds and
+   color, ask for a destination, and create a Windows shortcut pointing to the
+   current executable with equivalent CLI arguments. Report save errors.
+
+Suggested Rust module boundaries:
+
+```text
+src/
+  main.rs          entry point, DPI setup, message loop
+  config.rs        defaults, CLI parsing, validation, color parsing
+  window.rs        window creation, window procedure, hit testing, painting
+  palette.rs       popup palette and native custom-color dialog
+```
+
+Keep the parser and pure configuration logic independent of Win32 so it can be
+unit-tested on the host. Keep Win32 handles owned and released within the
+window/menu lifecycle; use RAII wrappers where practical.
+
+### 4.1 Deployment
+
+- Build a Windows x64 MSVC release executable named `PrivacyShield.exe`.
+- Link the MSVC CRT statically where supported; depend only on Windows system
+  APIs at runtime.
+- Do not check build output into source control. The distributable is the
+  release `.exe`; no installer is required.
+- Verify binary size, cold startup latency, and per-instance memory on release
+  builds rather than assuming estimates from the source document are met.
+- GitHub Actions tests and builds the x64 MSVC target and publishes both the
+  executable and a ZIP on successful `main` pushes. CI artifacts are also
+  available for pull requests and manually triggered runs.
+- `VERSION` stores a `MAJOR.MINOR.0` baseline. After a milestone is accepted,
+  increment the minor component in that file and keep the major component
+  unchanged. Each new workflow run uses its run number as the patch component:
+  for example, baseline `0.1.0` and run number `42` produce `0.1.42`. Failed
+  runs consume numbers; re-running the same workflow is the same build and
+  therefore keeps the same version. Start a new workflow run for a new version.
+  Published releases are never replaced by a re-run.
+- Embed Windows file/product version metadata and product identification in the
+  executable. Local builds use `VERSION`; CI builds use the workflow-generated
+  `MAJOR.MINOR.RUN_NUMBER` so Explorer and release assets agree. Windows version
+  components are limited to 65535; reject versions that cannot be represented.
+- M1 has added the Cargo project, lockfile, and expected `PrivacyShield.exe`
+  target. An actual GitHub Actions build and release remain unverified.
+
+## 5. Data model
+
+Each process has an in-memory configuration:
+
+```text
+ShieldConfig {
+  x: signed desktop pixel coordinate,
+  y: signed desktop pixel coordinate,
+  width: positive pixel dimension (minimum 20),
+  height: positive pixel dimension (minimum 20),
+  color: opaque RGB color
+}
+```
+
+The live window state owns its current bounds, color, and native resources. It
+is discarded when the process exits. An explicitly exported `.lnk` persists
+the current executable target and the panel's position, size, and color as CLI
+arguments; there is no automatic saved configuration.
+
+## 6. User interface
+
+- One solid-color, rectangular, borderless topmost panel; no title bar, taskbar
+  button, or main application window.
+- Right-click opens a context menu with the six named palette colors, Custom
+  Color, Export Shortcut, and Close.
+- Custom Color opens the native Windows color chooser. Choosing any color
+  updates the panel immediately without changing its bounds.
+- Alt+F4 and Escape close the current panel.
+- A new launch uses defaults plus its own CLI arguments; an exported shortcut
+  supplies its saved arguments.
+- Application-owned labels and messages appear in English or French based on
+  the user's Windows display language. Windows controls the language of its
+  native dialog elements.
+- When no console is available, show error messages and CLI help as plain text
+  in a standard Windows dialog with a single OK button.
+
+## 7. Interaction
+
+- **Move:** dragging the panel interior with the left mouse button moves it.
+- **Resize:** hit-test a 6-pixel border zone for all edges/corners and let
+  Windows perform native resizing. Enforce a minimum of 20×20 pixels.
+- **Color:** right-click opens the palette; selecting a swatch or custom color
+  repaints the panel immediately.
+- **Close:** Close, Escape, or Alt+F4 terminates only the current instance.
+- **Export shortcut (UC-08):** right-click the panel, choose Export Shortcut,
+  and choose a name and destination in a native Save dialog. The resulting
+  `.lnk` launches the current executable with the panel's current x, y, width,
+  height, and exact RGB color. Launching it creates a new independent panel
+  with those values; it does not change or close the original panel.
+  Cancellation creates or changes nothing. Ask before replacing an existing
+  file; report export failures and do not claim success. The shortcut references
+  the executable at its export-time location and may need updating if it moves.
+- **Follow Windows language (UC-09):** at launch, use the current user's
+  Windows display language to choose French for French language variants and
+  English for English or unsupported languages. Application-owned menu labels,
+  color names, dialog titles, and error messages use the selected language.
+  Windows-provided dialog elements follow Windows' own localization. If the
+  display language cannot be determined, notify the user and use English.
+  Changes to the Windows display language apply to newly launched panels;
+  already-running panels retain their language until restarted.
+  CLI flags and accepted English color names remain unchanged in both
+  languages so scripts and exported shortcuts remain compatible.
+- **Multi-monitor:** allow normal virtual-desktop coordinates, including
+  negative x/y values. Per-Monitor V2 awareness keeps geometry expressed in
+  physical pixels.
+- **CLI:** support `--help`, `--x`, `--y`, `--w`/`--width`, `--h`/`--height`, and
+  `--color`; options with values accept space-separated and equals forms.
+  Width and height must be at least 20. Hex colors use `#RRGGBB`; names are the
+  palette names above.
+  An invalid value or missing value resets only that option's field to its
+  default; an unknown option is ignored. Either case produces one concise error
+  message suggesting `--help`, and other valid options are retained. Without
+  a console, show the error in a standard dialog with an OK button; after the
+  user dismisses it, continue using the retained values and defaults.
+  If a field is supplied repeatedly, the last occurrence determines that field,
+  including resetting it to the default if that occurrence is invalid.
+- **CLI help:** `--help` displays the syntax, every available option including
+  `--help` itself, and a few usage examples at the end. Use ANSI formatting
+  when displaying help in a console; when no console is available, show the
+  same help as plain text in a standard dialog with an OK button. Help is
+  localized according to UC-09.
+  After displaying help, exit successfully without opening a panel. If `--help`
+  is combined with other options, show help and exit without processing them.
+
+## 8. Milestones
+
+| Milestone | Scope | Exit condition |
+|---|---|---|
+| M1 — Rust and configuration foundation | Cargo project, Windows target/build settings, `ShieldConfig`, CLI, help, and color parsing | Parser tests cover defaults, aliases, equals syntax, signed coordinates, validation, fallback, and help; Windows release target builds. |
+| M2 — Native panel | DPI setup, registered Win32 window, solid paint, topmost/tool-window styles, message loop, per-process lifetime | Default and configured rectangles appear at the requested bounds/color with no taskbar button; two launches create independent windows. |
+| M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
+| M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
+| M5 — Shortcut export | Export the current panel as a Windows shortcut using the right-click menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
+| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-09 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
+
+## 9. Brand
+
+Use the product name **Privacy Shield** and executable name
+`PrivacyShield.exe`. Embed the supplied icon in the Windows executable for
+Explorer. The panel itself is intentionally unbranded: it is a single-color
+rectangle. Use the built-in palette from section 3.
+
+## 10. Open questions
+
+- Confirm whether the initial public release should support only x64 or also
+  provide a 32-bit Windows executable; v1 planning assumes x64 only.
+- Confirm whether the supported minimum should remain Windows 10 version 1607,
+  or be raised to a newer Windows 10/11 baseline before release.
+- Confirm any future distribution channel beyond GitHub Releases or any
+  code-signing requirements before configuring them.
+
+## 11. Decision log
+
+Add one line per decision: date, decision, reason, who or what made it. Newest
+first.
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-26 | Accept PS-01 and advance `VERSION` and the Cargo package to `0.1.0`. | The owner explicitly validated PS-01 and requested its commit; the agreed milestone scheme increments the minor version. |
+| 2026-12-26 | Embed executable file and product version metadata using `VERSION` locally and the generated build version in CI; reject components above the Windows 16-bit limit. | The owner requested populated Explorer Details fields and the current build version without silent truncation. |
+| 2026-12-26 | Embed a multi-resolution Windows icon derived from `icon.png` in the executable during the Rust build. | The owner reported that the executable is missing the supplied icon; embedding it keeps the executable portable. |
+| 2026-12-26 | Provide `banner.jpeg` and `icon.png` application assets and use the banner in the README; executable icon embedding remains future work. | The supplied `build.rs` only declares an input and does not embed an icon; do not describe the planned branding as implemented. |
+| 2026-12-26 | For repeated CLI fields, the last occurrence wins, including invalid values resetting the field to its default. Until PS-02 provides a panel, the PS-01 executable reports that the panel is unavailable instead of silently succeeding. | Makes parsing deterministic and keeps the foundation honest about its incomplete user-visible behavior. |
+| 2026-12-26 | Show errors and help in a standard Windows dialog with an OK button when no console is available. | Owner requested visible messages for console-free launches; invalid CLI input still falls back after acknowledgment. |
+| 2026-12-26 | Add `--help` showing syntax, all options, and examples; use ANSI in a console or a plain-text dialog without one, then exit without opening a panel. Help takes precedence over other options. | Owner specified the content and selected console/dialog output and exit behavior; help precedence keeps the requested standalone help action predictable. |
+| 2026-12-26 | Add UC-09: choose English or French from the current user's Windows display language at launch, falling back to English for unsupported languages; keep CLI syntax language-independent. | Owner requested English/French localization, selected Windows display language as the source, and chose launch-time updates. Stable CLI syntax preserves automation and exported shortcuts. |
+| 2026-12-26 | Add Windows GitHub Actions builds and publish versioned EXE/ZIP releases on successful `main` pushes; use `0.MINOR.RUN_NUMBER` from `VERSION`, advancing minor manually after accepted milestones. | Owner selected major 0, patch-based build numbering, automatic publication, and a tracked milestone version. Workflow re-runs are retries of the same build; new runs provide new patch numbers. |
+| 2026-12-26 | Add UC-08: export the current panel to a user-selected Windows `.lnk`, using the executable and CLI arguments to restore its live bounds and color. | Owner requested right-click shortcut export; a native Save dialog and existing CLI provide a familiar, explicit opt-in workflow. |
+| 2026-12-26 | Adopt Rust + `windows`/Win32, Windows x64 standalone v1, and the five-milestone plan in this file. | Implements the supplied architecture recommendation while honoring the stated Windows-native, small, portable, multi-instance goals. |
+| 2026-12-26 | Set defaults to `(100,100)`, `300×200`, `#1E1E1E`; define palette hex values; fall back per invalid CLI field and report/ignore unknown options. | The source leaves some defaults and behavior open; explicit choices make implementation and acceptance tests deterministic. Defaults follow source examples; remaining details are project planning decisions. |
+| 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
+
+## 12. Progress
+
+Current state: PS-01 is accepted on `feat-ps-01-cli`. The Cargo
+project implements CLI parsing, localized help/errors, and console/dialog
+output. Normal launches report that the panel is unavailable until PS-02.
+The supplied icon is embedded in the executable at seven sizes from 16 to 256
+pixels using the checked-in `icon.ico` and a Windows resource build step.
+`cargo fmt --all -- --check` passed, and
+`cargo test --locked --all-targets --target x86_64-pc-windows-msvc` passed
+seven CLI/localization tests and two executable resource integration tests.
+The locked MSVC release build succeeded at 322,048 bytes. Its Windows properties
+report local version `0.1.0`; a synthetic pre-acceptance CI build reported `0.0.42`, and
+`0.0.65536` was rejected. The icon group contains seven sizes, and the owner
+validated the executable icon. Help was checked in a synthetic console and
+with redirected output. On an isolated
+Windows desktop, French help, invalid-input, and panel-unavailable dialogs were
+captured and dismissed with OK; help exited successfully and invalid input
+exited unsuccessfully after the unavailable-panel message. The owner confirmed
+the help dialog's appearance, not milestone acceptance. English and French
+language selection and help text have unit tests; English dialog display has
+not been manually verified.
+
+The owner validated PS-01 and the executable version details; the actual
+GitHub Actions run remains unverified.
+
+Next: begin PS-02 when authorized. A real GitHub
+Actions build and release remain unverified. The code graph now indexes Rust
+symbols; `update`, symbol queries, and Rust outlines have been verified.
+
+### Implementation plan
+
+| ID | Status | Scope | Requirement references | Outcome / exit condition |
+|---|---|---|---|---|
+| PS-01 | DONE | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config, CLI parsing, and localized help/errors. | UC-02, UC-09; standalone, compact, startup, DPI NFRs | Defaults and supported options parse; invalid fields use defaults with one concise localized error; localized help, console ANSI, no-console error/help OK dialogs and help exit are tested; the Windows release builds and the owner validated PS-01. English dialog display has not been manually verified. |
+| PS-02 | TODO | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Default/configured panel appears at the requested physical-pixel geometry and color; no unwanted taskbar button or chrome. |
+| PS-03 | TODO | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Manual checks pass for move, all resize zones, 20×20 minimum, mixed DPI, and negative virtual-desktop coordinates. |
+| PS-04 | TODO | Implement palette, native custom color dialog, close commands, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Color changes do not move/close the panel; each close affects only its own instance; two or more panels coexist independently. |
+| PS-05 | TODO | Export current panel configuration as a Windows shortcut through the context menu and a native Save dialog. | UC-08; UC-02, UC-07 | Test round-trip of moved/resized panels with custom colors and negative coordinates; verify paths with spaces/Unicode, independent launch, cancel, overwrite confirmation, and error reporting. |
+| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-09; all NFRs | Standalone `.exe` acceptance is verified; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-07 | IN PROGRESS | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Workflow syntax and synthetic version/package/release checks pass; after M1, verify an actual GitHub run, both downloadable release assets, version increments, and owner validation. |
+| PS-08 | TODO | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Test English, French variants, unsupported languages and detection failure; verify translated menus/errors, stable CLI syntax, and launch-time language changes on Windows. |
+
+Status semantics:
+
+- **TODO**: no complete user-visible implementation is accepted for this plan
+  item, or a required platform portion is still absent.
+- **IN PROGRESS**: part of the scoped behavior is implemented but the plan item
+  does not yet satisfy every referenced acceptance scenario on every listed
+  platform.
+- **DONE**: every referenced acceptance scenario is implemented and has
+  appropriate automated or manual verification evidence.
+
+## 13. Repository working conventions
+
+### Repository layout
+
+```text
+Privacy Shield/
+  AGENTS.md
+  agent.md
+  instructions.md
+  README.md
+  VERSION                      milestone version baseline for CI releases
+  icon.png, icon.ico           supplied artwork and multi-resolution Windows icon
+  privacy-shield.rc            Windows executable icon resource
+  build.rs                     compiles the resource into the executable
+  .github/workflows/           Windows build, test, and release workflow
+  docs/
+    Privacy Shield - Use Cases & Architecture.pdf
+    src/
+      privacy-shield-use-cases-architecture.md
+  src/                         Rust application modules (M1)
+  Cargo.toml                   package and dependencies (M1)
+  Cargo.lock                   reproducible binary dependency resolution
+  .cargo/config.toml           Windows release linker/CRT settings (M1)
+  tests/                       integration/acceptance tests as appropriate
+  test-results/
+    screenshots/windows/       synthetic UI-test evidence
+  workdir/                     repository maintenance/document helpers
+```
+
+Create implementation directories as their milestone begins. Record material
+layout changes in the decision log. Never commit `.env` files, secrets, or
+generated build output.
+
+### Project-specific rules
+
+- Follow [agent.md](agent.md), keep changes focused, and update this file's
+  decision log and progress at each handover.
+- Keep CLI parsing/configuration testable without opening a native window.
+- Avoid heavyweight GUI frameworks and runtime services; add dependencies only
+  when the implementation justifies them.
+- Do not promise secure redaction; test and describe the actual behavior of
+  supported capture tools before making any capture-specific claim.
+- Save synthetic screenshots for Windows UI acceptance checks under
+  `test-results/screenshots/windows/`, with stable descriptive names; never
+  include real personal or sensitive screen content.
+- Preserve unrelated work. Do not commit or push without explicit owner
+  validation and authorization.
+
+### Code graph
+
+Use the code graph workflow in [agent.md](agent.md) for source exploration and
+keep its generated cache current. Do not maintain per-file metadata snapshots.
+
+### Commands
+
+| Task | Command |
+|---|---|
+| Format check | `cargo fmt --all -- --check` |
+| Unit/integration tests | `cargo test --all-targets` |
+| Windows x64 MSVC release build | `cargo build --release --target x86_64-pc-windows-msvc` |
+| Inspect release executable size | `(Get-Item target\x86_64-pc-windows-msvc\release\PrivacyShield.exe).Length` |
+| Code graph (Python) | `python workdir\code-graph.py query "<regex>"`; `python workdir\code-graph.py outline <repo-relative-path>` |
+| Code graph (PowerShell) | `.\workdir\code-graph.ps1 query "<regex>"`; `.\workdir\code-graph.ps1 outline <repo-relative-path>` |
+
+Run the Windows build on a machine with the Rust MSVC target and Visual Studio
+Build Tools installed. Add runtime measurement commands when the implementation
+chooses and verifies a repeatable measurement method.
+
+### Handover
+
+Before stopping:
+
+1. Update section 12 with completed, in-progress, next, and blocked work.
+2. Log each new implementation decision in section 11 with a date and reason.
+3. Explicitly ask the owner to test and validate feature work, with actionable
+   review steps and artifacts. Wait for explicit validation and commit
+   authorization before committing.
+4. Preserve screenshots and code metadata together with the implementation.

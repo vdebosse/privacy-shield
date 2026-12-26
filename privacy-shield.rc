@@ -1,0 +1,32 @@
+#include "version-info.h"
+
+1 ICON "icon.ico"
+
+1 VERSIONINFO
+ FILEVERSION PS_VERSION_NUMERIC
+ PRODUCTVERSION PS_VERSION_NUMERIC
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Vincent DEBOSSE\0"
+            VALUE "FileDescription", "Privacy Shield\0"
+            VALUE "FileVersion", PS_VERSION_STRING
+            VALUE "InternalName", "PrivacyShield\0"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Vincent DEBOSSE\0"
+            VALUE "OriginalFilename", "PrivacyShield.exe\0"
+            VALUE "ProductName", "Privacy Shield\0"
+            VALUE "ProductVersion", PS_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
