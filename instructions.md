@@ -82,7 +82,7 @@ on the screen-sharing or recording software.
 | Executable target | x64 Windows MSVC release with the MSVC CRT statically linked when supported | Targets the documented standalone Windows executable without adding a runtime installer. |
 | Shortcut export | Save a Windows `.lnk` to a user-selected location, targeting the current executable with CLI arguments for the current panel bounds and RGB color | A native shortcut reuses the existing CLI without introducing a separate layout format or background service. |
 | Application language | Select English or French from the current user's Windows display language at each launch; use English for unsupported languages | The owner requested Windows display-language matching, with changes applied on launch. English is the v1 fallback. |
-| Build and release version | Start with `0.0.0` in `VERSION`; retain its major version, increase its minor version when a milestone is accepted, and use the GitHub Actions workflow run number as the patch/build component | The owner requested SemVer versions with a minor increment per milestone and a new build number per workflow run. Re-runs are retries of the same build. |
+| Build and release version | Use `1.0.0` as the current `VERSION` baseline; increase the minor version when a milestone is accepted and use the GitHub Actions workflow run number as the patch/build component | The owner requested major version 1, with a minor increment per milestone and a new build number per workflow run. Re-runs are retries of the same build. |
 | Automated release | Build and test on Windows; publish an `.exe` and `.zip` on every successful push to `main` | The owner explicitly requested automatic GitHub Releases. Pull requests and manual runs validate and upload workflow artifacts without publishing. |
 
 ## 4. Architecture
@@ -142,7 +142,8 @@ window/menu lifecycle; use RAII wrappers where practical.
   to them.
 - `VERSION` stores a `MAJOR.MINOR.0` baseline. After a milestone is accepted,
   increment the minor component in that file and keep the major component
-  unchanged. Each new workflow run uses its run number as the patch component:
+  unchanged unless the owner requests a major release. Each new workflow run
+  uses its run number as the patch component:
   for example, baseline `0.1.0` and run number `42` produce `0.1.42`. Failed
   runs consume numbers; re-running the same workflow is the same build and
   therefore keeps the same version. Start a new workflow run for a new version.
@@ -314,6 +315,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Advance the version baseline and Cargo package to `1.0.0`, retaining workflow-run patch numbering. | The owner requested major version 1. |
 | 2026-12-26 | Use the Windows common-controls task dialog with the embedded application icon and build version for About; activate common-controls v6 through an application manifest. | Provides a native actionable repository link without a new dependency or a second version source. |
 | 2026-12-26 | Add UC-12–UC-14 and PS-11 for per-panel geometry locking, an About dialog, and grouped menu commands. While locked, retain menu/close access and block rather than pass through pointer input. | The owner requested these features and selected geometry-only locking to keep the toggle accessible. |
 | 2026-12-26 | Implement control fading over 200 ms between 20% and 65% contrast, using native pointer tracking and a timer only during transitions. | Provides a visible silhouette and reversible hover feedback without changing panel opacity or continuously polling. |
@@ -512,10 +514,18 @@ work. `cargo fmt --all -- --check` and `git diff --check` passed;
 three integration tests, including the executable manifest and active
 common-controls version. A separate version-resource test passed with
 `PRIVACY_SHIELD_BUILD_VERSION=0.3.123`; the locked Windows release build
-succeeded. The local release is `0.3.0`. The owner reported that the requested
-menu, lock, About, repository-link, and fade-regression validation passed.
+succeeded. The local release at validation was `0.3.0`. The owner reported that
+the requested menu, lock, About, repository-link, and fade-regression
+validation passed.
 No PS-11 UI screenshots were captured during the owner-run validation. The
-owner authorized committing PS-11 after PS-09; pushing remains unauthorized.
+owner authorized committing PS-11 after PS-09.
+
+The owner requested a major-version increase. `VERSION`, the Cargo package,
+and its lockfile now use the `1.0.0` baseline. The Windows suite passed 31 unit
+and three integration tests, the release build reports file and product version
+`1.0.0`, and the version-resource test passed with CI-style version `1.0.123`.
+The owner validated the local version display and authorized commit and push.
+PS-10 and the PS-06 release-acceptance work remain open.
 
 ### Implementation plan
 
