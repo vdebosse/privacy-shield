@@ -322,6 +322,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Add the Apollo Rust best-practices skill and its upstream license notices to the repository's agent configuration. | The owner requested committing the new skill for Rust work. |
 | 2026-12-26 | Change the localized lock command between Lock and Unlock as the state changes. | The owner reported that the native checkmark did not appear alongside the icon and requested a text alternative. |
 | 2026-12-26 | Show an open or closed menu padlock matching the panel's unlocked or locked state. | The owner reported that an unchanged icon made the lock state hard to distinguish. |
 | 2026-12-26 | Add swatches and command icons to the existing native panel menu, keeping the lock checkmark and commands. | The owner requested visual menu cues based on the provided terminal-menu example. |
@@ -549,6 +550,10 @@ The desktop test tool did not save a synthetic screenshot; focus restoration
 dismissed the popup before it could be captured. The owner authorized commit
 and push.
 
+The owner requested committing the Rust best-practices skill and its Privacy
+Shield agent integration. The repository retains both upstream license notices
+outside the installed skill directory, preserving the skill lock contents.
+
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
@@ -592,6 +597,9 @@ Privacy Shield/
   privacy-shield.rc            Windows executable icon resource
   privacy-shield.manifest      Windows common-controls activation
   build.rs                     compiles the resource into the executable
+  .agents/skills/              installed agent skills
+  .agents/licenses/            third-party skill license notices
+  skills-lock.json             installed skill source and revision
   .github/workflows/           Windows build, test, and release workflow
   docs/
     Privacy Shield - Use Cases & Architecture.pdf
