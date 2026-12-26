@@ -1,12 +1,15 @@
 # Privacy Shield
 
+![Privacy Shield Banner](banner.jpeg)
+
 Privacy Shield is a planned lightweight Windows utility for placing opaque,
 always-on-top panels over parts of your screen. It is intended for presentations,
 screen sharing, and other situations where you want to visually obscure a region
 of the desktop.
 
-> **Project status:** Planning only. The Rust application, executable, and
-> features described below have not yet been implemented or tested.
+> **Project status:** Milestone 1 - CLI and configuration - is complete.
+> M1 covers CLI parsing, localization (English/French), and help output.
+> The panel rendering (M2) and remaining features are planned for subsequent milestones.
 
 **Privacy limitation:** A panel is a visual overlay, not secure redaction. It
 does not remove or encrypt the underlying content, and screen-sharing or
@@ -74,25 +77,63 @@ startup below 100 ms are targets, not measured results.
 
 ## Development
 
-There is no Cargo project or executable yet. The initial milestone is to create
-the Rust project and implement configuration and CLI parsing. Planned build,
-formatting, and test commands are recorded in [instructions.md](instructions.md);
-they cannot be run against the application until that milestone is implemented.
+Privacy Shield is built in Rust using the `windows` crate and direct Win32 APIs.
+The project follows a milestone-based development approach documented in
+[instructions.md](instructions.md).
+
+### M1 - CLI and configuration (Complete)
+
+The first milestone establishes the Rust project structure and implements:
+- Command-line argument parsing (`--x`, `--y`, `--w`/`--width`, `--h`/`--height`, `--color`)
+- Help display (`--help` with ANSI console formatting or plain-text dialog)
+- Error handling with field-specific fallback and localization
+- Language detection (English and French based on Windows display language)
+
+This development build displays help and errors but does not yet create a
+panel. Normal launches report that the panel is unavailable and exit with an
+error. The executable contains the supplied Windows icon.
+
+Build and test commands:
+```powershell
+cargo check                              # Quick type-checking
+cargo fmt --check                        # Verify formatting
+cargo test                               # Run unit tests
+cargo build --release --target x86_64-pc-windows-msvc  # Windows release build
+.\target\x86_64-pc-windows-msvc\release\PrivacyShield.exe --help
+```
+
+The checked-in `icon.ico` contains multiple sizes generated from `icon.png`
+and is embedded at build time. To regenerate it after changing the artwork,
+use Pillow: `python -c "from PIL import Image; Image.open('icon.png').convert('RGBA').save('icon.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"`.
+Pillow is only needed to regenerate the icon, not for normal builds.
+
+Planned:
+- M2: Panel rendering and window management
+- M3: Interactive panel manipulation (drag, resize)
+- M4: Right-click menu and color selection
+- M5: Shortcut export functionality
+- M6: Polish and performance optimization
 
 ### CI and releases
 
-The Windows workflow will check formatting, run tests, and build an x64 MSVC
-release before uploading the `.exe` and `.zip` as Actions artifacts. It
-currently fails until M1 adds `Cargo.toml`, `Cargo.lock`, and the application
-executable. Successful pushes to `main` will also publish both files in a
-GitHub Release; pull requests and manual runs do not publish releases.
+The Windows workflow checks formatting, runs tests, and builds an x64 MSVC
+release before uploading the `.exe` and `.zip` as Actions artifacts.
+Successful pushes to `main` will also publish both files in a GitHub Release;
+pull requests and manual runs do not publish releases. An actual GitHub build
+and release have not yet been verified.
 
-The tracked [VERSION](VERSION) file starts at `0.0.0`. After a milestone is
-accepted, increment its minor component while keeping the major unchanged.
+The tracked [VERSION](VERSION) file is `0.1.0` following M1 acceptance. After
+each milestone is accepted, increment its minor component while keeping the
+major unchanged.
 The workflow replaces the final `0` with its run number, so baseline `0.1.0`
 and run 42 produce release `v0.1.42`. Failed runs consume numbers; a re-run
 retains the same version and cannot replace a published tag. Start a new
 workflow run for a new version.
+
+The executable's Windows Details show the version and product information.
+Local builds use `VERSION`; CI embeds the generated release version and checks
+that it matches the artifact name. Each numeric component must be at most
+65535, the Windows version-resource limit.
 
 - [Project instructions and implementation plan](instructions.md)
 - [Agent and contributor guide](agent.md)

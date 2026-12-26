@@ -22,6 +22,7 @@ EXT_TO_LANG: dict[str, str] = {
     ".java": "java",
     ".kt": "kotlin",
     ".kts": "kotlin",
+    ".rs": "rust",
     ".js": "javascript",
     ".mjs": "javascript",
     ".cjs": "javascript",
@@ -55,6 +56,21 @@ QUERIES: dict[str, str] = {
 (function_declaration
   name: (identifier) @function.name) @function.def
 (import) @import.def
+""",
+    "rust": """
+(struct_item
+  name: (type_identifier) @struct.name) @struct.def
+(enum_item
+  name: (type_identifier) @enum.name) @enum.def
+(trait_item
+  name: (type_identifier) @trait.name) @trait.def
+(impl_item
+  type: (_) @impl.name) @impl.def
+(function_item
+  name: (identifier) @function.name) @function.def
+(mod_item
+  name: (identifier) @module.name) @module.def
+(use_declaration) @import.def
 """,
     "javascript": """
 (class_declaration

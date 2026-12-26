@@ -83,3 +83,38 @@ and makes previously unspecified defaults and palette RGB values explicit.
 Those choices are recorded in `instructions.md` section 11. The source describes
 visual obscuring; the project specification does not interpret it as guaranteed
 secure redaction or capture prevention.
+
+The owner added two use cases after the source document:
+
+- **UC-08 — Export shortcut:** Save a `.lnk` that launches the current executable
+  with CLI arguments for the panel's position, size, and color.
+- **UC-09 — Display language localization:** Select English or French at launch
+  from the Windows display language; use English for unsupported languages.
+
+The implemented Rust project uses this layout:
+
+```
+privacy-shield/
+├── Cargo.toml              # Rust project manifest
+├── Cargo.lock              # Locked dependency versions
+├── build.rs                # Compiles executable icon and version resources
+├── privacy-shield.rc       # Windows executable resources
+├── src/
+│   ├── main.rs             # Entry point with language detection & orchestration
+│   ├── config.rs           # CLI parser and ShieldConfig
+│   ├── locale.rs           # Windows language detection, localized strings (EN/FR)
+│   └── output.rs           # Console/dialog output handling with ANSI support
+├── docs/
+│   ├── Privacy Shield - Use Cases & Architecture.pdf
+│   └── src/privacy-shield-use-cases-architecture.md
+├── banner.jpeg             # Application branding
+├── icon.png, icon.ico      # Source artwork and embedded Windows icon
+├── README.md               # User-facing documentation
+├── instructions.md         # Technical spec, decisions, milestones
+├── agent.md                # Contributor guide
+└── VERSION                 # Semantic version baseline
+```
+
+**Milestone status:** PS-01 is accepted. PS-02 (panel rendering and window
+management) and later interactive features remain planned. See `instructions.md`
+section 12 for current test results, measurements, and remaining validation.

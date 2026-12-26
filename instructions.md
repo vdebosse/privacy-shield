@@ -137,9 +137,12 @@ window/menu lifecycle; use RAII wrappers where practical.
   runs consume numbers; re-running the same workflow is the same build and
   therefore keeps the same version. Start a new workflow run for a new version.
   Published releases are never replaced by a re-run.
-- The Cargo project and lockfile do not exist yet. Until M1 creates them and
-  the expected `PrivacyShield.exe` target, the workflow must fail visibly
-  rather than claim a successful build or publish a release.
+- Embed Windows file/product version metadata and product identification in the
+  executable. Local builds use `VERSION`; CI builds use the workflow-generated
+  `MAJOR.MINOR.RUN_NUMBER` so Explorer and release assets agree. Windows version
+  components are limited to 65535; reject versions that cannot be represented.
+- M1 has added the Cargo project, lockfile, and expected `PrivacyShield.exe`
+  target. An actual GitHub Actions build and release remain unverified.
 
 ## 5. Data model
 
@@ -215,6 +218,8 @@ arguments; there is no automatic saved configuration.
   message suggesting `--help`, and other valid options are retained. Without
   a console, show the error in a standard dialog with an OK button; after the
   user dismisses it, continue using the retained values and defaults.
+  If a field is supplied repeatedly, the last occurrence determines that field,
+  including resetting it to the default if that occurrence is invalid.
 - **CLI help:** `--help` displays the syntax, every available option including
   `--help` itself, and a few usage examples at the end. Use ANSI formatting
   when displaying help in a console; when no console is available, show the
@@ -237,9 +242,9 @@ arguments; there is no automatic saved configuration.
 ## 9. Brand
 
 Use the product name **Privacy Shield** and executable name
-`PrivacyShield.exe`. The panel itself is intentionally unbranded: it is a
-single-color rectangle. Use the built-in palette from section 3; a custom icon,
-logo, and broader visual identity are not required for v1.
+`PrivacyShield.exe`. Embed the supplied icon in the Windows executable for
+Explorer. The panel itself is intentionally unbranded: it is a single-color
+rectangle. Use the built-in palette from section 3.
 
 ## 10. Open questions
 
@@ -257,6 +262,11 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Accept PS-01 and advance `VERSION` and the Cargo package to `0.1.0`. | The owner explicitly validated PS-01 and requested its commit; the agreed milestone scheme increments the minor version. |
+| 2026-12-26 | Embed executable file and product version metadata using `VERSION` locally and the generated build version in CI; reject components above the Windows 16-bit limit. | The owner requested populated Explorer Details fields and the current build version without silent truncation. |
+| 2026-12-26 | Embed a multi-resolution Windows icon derived from `icon.png` in the executable during the Rust build. | The owner reported that the executable is missing the supplied icon; embedding it keeps the executable portable. |
+| 2026-12-26 | Provide `banner.jpeg` and `icon.png` application assets and use the banner in the README; executable icon embedding remains future work. | The supplied `build.rs` only declares an input and does not embed an icon; do not describe the planned branding as implemented. |
+| 2026-12-26 | For repeated CLI fields, the last occurrence wins, including invalid values resetting the field to its default. Until PS-02 provides a panel, the PS-01 executable reports that the panel is unavailable instead of silently succeeding. | Makes parsing deterministic and keeps the foundation honest about its incomplete user-visible behavior. |
 | 2026-12-26 | Show errors and help in a standard Windows dialog with an OK button when no console is available. | Owner requested visible messages for console-free launches; invalid CLI input still falls back after acknowledgment. |
 | 2026-12-26 | Add `--help` showing syntax, all options, and examples; use ANSI in a console or a plain-text dialog without one, then exit without opening a panel. Help takes precedence over other options. | Owner specified the content and selected console/dialog output and exit behavior; help precedence keeps the requested standalone help action predictable. |
 | 2026-12-26 | Add UC-09: choose English or French from the current user's Windows display language at launch, falling back to English for unsupported languages; keep CLI syntax language-independent. | Owner requested English/French localization, selected Windows display language as the source, and chose launch-time updates. Stable CLI syntax preserves automation and exported shortcuts. |
@@ -268,22 +278,38 @@ first.
 
 ## 12. Progress
 
-Current state: project specification and implementation plan prepared and
-updated with UC-08 shortcut export, UC-09 English/French localization, CLI
-help, and no-console error/help dialog requirements; no application code has been
-implemented. The README documents the planned product and current status.
-The owner requested Windows CI and automatic releases before implementation.
-The workflow and version baseline are prepared; actionlint 1.7.7 passed, and
-local synthetic checks covered versioning, packaging, and mocked release
-success/failure. The owner validated this preparation for a baseline commit;
-a real Windows build and GitHub release remain unverified because M1 has not
-added the Cargo project. Next: begin PS-01.
+Current state: PS-01 is accepted on `feat-ps-01-cli`. The Cargo
+project implements CLI parsing, localized help/errors, and console/dialog
+output. Normal launches report that the panel is unavailable until PS-02.
+The supplied icon is embedded in the executable at seven sizes from 16 to 256
+pixels using the checked-in `icon.ico` and a Windows resource build step.
+`cargo fmt --all -- --check` passed, and
+`cargo test --locked --all-targets --target x86_64-pc-windows-msvc` passed
+seven CLI/localization tests and two executable resource integration tests.
+The locked MSVC release build succeeded at 322,048 bytes. Its Windows properties
+report local version `0.1.0`; a synthetic pre-acceptance CI build reported `0.0.42`, and
+`0.0.65536` was rejected. The icon group contains seven sizes, and the owner
+validated the executable icon. Help was checked in a synthetic console and
+with redirected output. On an isolated
+Windows desktop, French help, invalid-input, and panel-unavailable dialogs were
+captured and dismissed with OK; help exited successfully and invalid input
+exited unsuccessfully after the unavailable-panel message. The owner confirmed
+the help dialog's appearance, not milestone acceptance. English and French
+language selection and help text have unit tests; English dialog display has
+not been manually verified.
+
+The owner validated PS-01 and the executable version details; the actual
+GitHub Actions run remains unverified.
+
+Next: begin PS-02 when authorized. A real GitHub
+Actions build and release remain unverified. The code graph now indexes Rust
+symbols; `update`, symbol queries, and Rust outlines have been verified.
 
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
 |---|---|---|---|---|
-| PS-01 | TODO | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config, CLI parsing, and localized help/errors. | UC-02, UC-09; standalone, compact, startup, DPI NFRs | Defaults and every supported option work; invalid fields use defaults with one concise localized error; verify localized help content, console ANSI, no-console error/help OK dialogs, fallback after error acknowledgment, and help exit without a panel; parser tests pass; Windows release target compiles. |
+| PS-01 | DONE | Create Cargo project, define Windows x64 MSVC release configuration and modular structure; implement/test config, CLI parsing, and localized help/errors. | UC-02, UC-09; standalone, compact, startup, DPI NFRs | Defaults and supported options parse; invalid fields use defaults with one concise localized error; localized help, console ANSI, no-console error/help OK dialogs and help exit are tested; the Windows release builds and the owner validated PS-01. English dialog display has not been manually verified. |
 | PS-02 | TODO | Enable Per-Monitor V2 and create/paint the frameless, opaque, topmost panel with correct taskbar/tool-window behavior. | UC-01, UC-02; standalone, DPI NFRs | Default/configured panel appears at the requested physical-pixel geometry and color; no unwanted taskbar button or chrome. |
 | PS-03 | TODO | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Manual checks pass for move, all resize zones, 20×20 minimum, mixed DPI, and negative virtual-desktop coordinates. |
 | PS-04 | TODO | Implement palette, native custom color dialog, close commands, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Color changes do not move/close the panel; each close affects only its own instance; two or more panels coexist independently. |
@@ -313,6 +339,9 @@ Privacy Shield/
   instructions.md
   README.md
   VERSION                      milestone version baseline for CI releases
+  icon.png, icon.ico           supplied artwork and multi-resolution Windows icon
+  privacy-shield.rc            Windows executable icon resource
+  build.rs                     compiles the resource into the executable
   .github/workflows/           Windows build, test, and release workflow
   docs/
     Privacy Shield - Use Cases & Architecture.pdf

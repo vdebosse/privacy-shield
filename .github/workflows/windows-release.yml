@@ -31,6 +31,7 @@ jobs:
           }
           $version = "$($Matches[1]).$($Matches[2]).$env:GITHUB_RUN_NUMBER"
           "version=$version" >> $env:GITHUB_OUTPUT
+          "PRIVACY_SHIELD_BUILD_VERSION=$version" >> $env:GITHUB_ENV
           Write-Host "Build version: $version"
 
       - name: Check application prerequisites
@@ -68,6 +69,10 @@ jobs:
           $exe = 'target\x86_64-pc-windows-msvc\release\PrivacyShield.exe'
           if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
             throw "Expected executable not found: $exe"
+          }
+          $info = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $exe).Path)
+          if ($info.FileVersion -cne $env:BUILD_VERSION -or $info.ProductVersion -cne $env:BUILD_VERSION) {
+            throw "Executable version does not match $env:BUILD_VERSION."
           }
           New-Item -ItemType Directory -Path dist | Out-Null
           $name = "PrivacyShield-v$env:BUILD_VERSION-windows-x64"
