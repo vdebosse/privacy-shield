@@ -322,6 +322,9 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Reserve the updated menu and faded-controls example screenshots for PS-10 rather than including them in the review-fixes commit. | The owner supplied updated wiki illustrations and requested keeping them for the manual. |
+| 2026-12-26 | Transfer panel state to the window only during successful creation, report message-loop failures, and preserve exact Win32 resource identifiers while addressing strict Clippy findings. | The owner requested fixes for the Rust review findings without changing normal panel behavior. |
+| 2026-12-26 | Keep the Rust best-practices review behavior-preserving and document non-obvious Win32 and COM conventions; report pre-existing findings separately. | The owner requested a code review and explanatory comments, not behavioral fixes. |
 | 2026-12-26 | Add the Apollo Rust best-practices skill and its upstream license notices to the repository's agent configuration. | The owner requested committing the new skill for Rust work. |
 | 2026-12-26 | Change the localized lock command between Lock and Unlock as the state changes. | The owner reported that the native checkmark did not appear alongside the icon and requested a text alternative. |
 | 2026-12-26 | Show an open or closed menu padlock matching the panel's unlocked or locked state. | The owner reported that an unchanged icon made the lock state hard to distinguish. |
@@ -553,6 +556,28 @@ and push.
 The owner requested committing the Rust best-practices skill and its Privacy
 Shield agent integration. The repository retains both upstream license notices
 outside the installed skill directory, preserving the skill lock contents.
+
+The Rust best-practices review adds explanatory comments without changing
+behavior. Review findings include incorrect handling of `GetMessageW` errors
+and a possible state allocation leak when window creation fails before state
+registration, plus strict Clippy failures. The owner requested fixes: window
+creation now transfers state ownership in `WM_CREATE`, and message-loop errors
+stop dispatch, close the panel, and report a localized failure. Resource IDs
+retain their exact values; do not replace Win32 resource ID 1 with Clippy's
+generic dangling-pointer suggestion, which changes the ID.
+
+Verification passed: `cargo fmt --all -- --check`; `cargo test --all-targets
+--locked --offline --target x86_64-pc-windows-msvc` (38 unit and three
+integration tests); `cargo clippy --all-targets --all-features --locked
+--offline --target x86_64-pc-windows-msvc -- -D warnings`; and
+`cargo build --release --locked --offline --target x86_64-pc-windows-msvc`.
+The owner is asked to launch `target\x86_64-pc-windows-msvc\release\PrivacyShield.exe`,
+check move/resize, menu and About, and close/reopen the panel. Error paths are
+covered by automated tests. The owner reported that validation passed and
+authorized committing the review and fixes. PS-10 and PS-06 remain open.
+The owner's updated `docs/examples/menu.png` and new
+`docs/examples/two-panels-over-page-faded-out.png` are reserved, uncommitted,
+for PS-10; review their suitability and sensitive content before wiki use.
 
 ### Implementation plan
 

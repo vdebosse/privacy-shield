@@ -45,8 +45,8 @@ fn executable_manifest_enables_common_controls_v6() -> Result<(), Box<dyn std::e
     let resource = unsafe {
         FindResourceW(
             Some(module),
-            PCWSTR(1_usize as *const u16),
-            PCWSTR(24_usize as *const u16),
+            PCWSTR(std::ptr::without_provenance(1)),
+            PCWSTR(std::ptr::without_provenance(24)),
         )
     };
     assert!(!resource.0.is_null(), "missing application manifest");

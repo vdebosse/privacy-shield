@@ -5,7 +5,10 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Foundation::{
+            COLORREF, GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError,
+            WIN32_ERROR, WPARAM,
+        },
         Graphics::Gdi::{
             BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, COLOR_MENUTEXT, ClientToScreen,
             CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS, DeleteObject, EndPaint, FillRect,
@@ -51,7 +54,7 @@ use windows::{
             },
         },
     },
-    core::{HRESULT, PCWSTR, w},
+    core::{BOOL, HRESULT, PCWSTR, w},
 };
 
 use crate::{
@@ -581,6 +584,7 @@ fn add_menu_icon(
         bmiHeader: BITMAPINFOHEADER {
             biSize: mem::size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: size,
+            // A negative height makes the DIB top-down, matching the pixel buffer.
             biHeight: -size,
             biPlanes: 1,
             biBitCount: 32,
@@ -591,6 +595,7 @@ fn add_menu_icon(
     };
     let mut bits = std::ptr::null_mut();
     let bitmap = unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }?;
+    // Menus do not own item bitmaps; keep them alive until the popup is destroyed.
     bitmaps.push(bitmap);
     if bits.is_null() {
         return Err(windows::core::Error::new(
@@ -811,7 +816,13 @@ unsafe extern "system" fn about_callback(
 
 fn show_about(window: HWND, language: Language) -> windows::core::Result<()> {
     let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }?;
-    let icon = unsafe { LoadIconW(Some(instance.into()), PCWSTR(1_usize as *const u16)) }?;
+    // Win32 encodes resource ID 1 as a pointer-sized integer, not a string pointer.
+    let icon = unsafe {
+        LoadIconW(
+            Some(instance.into()),
+            PCWSTR(std::ptr::without_provenance(1)),
+        )
+    }?;
     let title = wide(language.about_label());
     let content = wide(&language.about_content(env!("PRIVACY_SHIELD_VERSION"), REPOSITORY_URL));
     let config = TASKDIALOGCONFIG {
@@ -872,6 +883,47 @@ fn report_error(message: &str) {
     }
 }
 
+fn create_panel_window(
+    instance: HINSTANCE,
+    class_name: PCWSTR,
+    config: ShieldConfig,
+    width: i32,
+    height: i32,
+    state: &mut Option<Box<PanelState>>,
+) -> windows::core::Result<HWND> {
+    // WM_CREATE takes ownership synchronously; otherwise the caller retains it.
+    unsafe {
+        CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            class_name,
+            w!("Privacy Shield"),
+            WS_POPUP,
+            config.x,
+            config.y,
+            width,
+            height,
+            None,
+            None,
+            Some(instance),
+            Some((state as *mut Option<Box<PanelState>>).cast()),
+        )
+    }
+}
+
+fn pump_messages(
+    mut next: impl FnMut(&mut MSG) -> BOOL,
+    mut dispatch: impl FnMut(&MSG),
+) -> windows::core::Result<()> {
+    let mut message = MSG::default();
+    loop {
+        match next(&mut message).0 {
+            -1 => return Err(windows::core::Error::from_thread()),
+            0 => return Ok(()),
+            _ => dispatch(&message),
+        }
+    }
+}
+
 pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
     enable_per_monitor_v2();
     let (initial_width, initial_height) = clamped_size(config.width, config.height, 96);
@@ -905,7 +957,7 @@ pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
 
-    let mut state = Box::new(PanelState {
+    let mut state = Some(Box::new(PanelState {
         config,
         move_cursor,
         language,
@@ -913,29 +965,21 @@ pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
         pressed_button: None,
         fade: ControlFade::new(Instant::now()),
         locked: false,
-    });
-    let state_ptr = (&mut *state as *mut PanelState).cast();
-    mem::forget(state);
-
-    let window = unsafe {
-        CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            class_name,
-            w!("Privacy Shield"),
-            WS_POPUP,
-            config.x,
-            config.y,
-            initial_width,
-            initial_height,
-            None,
-            None,
-            Some(instance.into()),
-            Some(state_ptr),
-        )
-    };
+    }));
+    let window = create_panel_window(
+        instance.into(),
+        class_name,
+        config,
+        initial_width,
+        initial_height,
+        &mut state,
+    );
     let window = match window {
         Ok(window) => window,
-        Err(_) => return std::process::ExitCode::FAILURE,
+        Err(error) => {
+            report_error(&format!("{} ({error})", language.window_creation_error()));
+            return std::process::ExitCode::FAILURE;
+        }
     };
     if window == HWND::default() {
         return std::process::ExitCode::FAILURE;
@@ -962,17 +1006,21 @@ pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
         let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
     }
 
-    let mut message = MSG::default();
-    loop {
-        let result = unsafe { GetMessageW(&mut message, None, 0, 0) };
-        if result.as_bool() {
-            unsafe {
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
-            }
-        } else {
-            break;
+    let result = pump_messages(
+        |message| unsafe { GetMessageW(message, None, 0, 0) },
+        |message| unsafe {
+            let _ = TranslateMessage(message);
+            DispatchMessageW(message);
+        },
+    );
+    if let Err(error) = result {
+        let cleanup = unsafe { DestroyWindow(window) }.err();
+        let mut message = format!("{} ({error})", language.message_loop_error());
+        if let Some(cleanup) = cleanup {
+            message.push_str(&format!("; {} ({cleanup})", language.close_error()));
         }
+        report_error(&message);
+        return std::process::ExitCode::FAILURE;
     }
 
     std::process::ExitCode::SUCCESS
@@ -988,8 +1036,17 @@ unsafe extern "system" fn window_proc(
         match message {
             WM_CREATE => {
                 let create = &*(lparam.0 as *const CREATESTRUCTW);
-                let state = create.lpCreateParams as isize;
-                SetWindowLongPtrW(window, GWLP_USERDATA, state);
+                let state = &mut *(create.lpCreateParams as *mut Option<Box<PanelState>>);
+                let Some(state) = state.take() else {
+                    return LRESULT(-1);
+                };
+                let state = Box::into_raw(state);
+                SetLastError(WIN32_ERROR(0));
+                let previous = SetWindowLongPtrW(window, GWLP_USERDATA, state as isize);
+                if previous == 0 && GetLastError().0 != 0 {
+                    drop(Box::from_raw(state));
+                    return LRESULT(-1);
+                }
                 LRESULT(0)
             }
             WM_PAINT => {
@@ -1054,11 +1111,11 @@ unsafe extern "system" fn window_proc(
             }
             WM_TIMER if wparam.0 == FADE_TIMER_ID => {
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null() {
-                    if let Err(error) = tick_control_fade(window, &mut *state) {
-                        let message = disable_control_fade(window, &mut *state, error);
-                        report_error(&message);
-                    }
+                if !state.is_null()
+                    && let Err(error) = tick_control_fade(window, &mut *state)
+                {
+                    let message = disable_control_fade(window, &mut *state, error);
+                    report_error(&message);
                 }
                 LRESULT(0)
             }
@@ -1117,11 +1174,10 @@ unsafe extern "system" fn window_proc(
                                 }
                             }
                             Some(PanelButton::Close) => {
-                                if PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
-                                    .is_err()
-                                {
-                                    report_error(language.close_error());
-                                }
+                                PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
+                                    .unwrap_or_else(|_| {
+                                        report_error(language.close_error());
+                                    });
                             }
                             None => {}
                         }
@@ -1153,6 +1209,7 @@ unsafe extern "system" fn window_proc(
                 }
                 let menu_result =
                     show_context_menu(window, language, (*state).locked, point.x, point.y);
+                // Modal APIs dispatch messages, so the window and its state may be gone.
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
                 if state.is_null() {
                     return LRESULT(0);
@@ -1215,11 +1272,11 @@ unsafe extern "system" fn window_proc(
                     Err(error) => report_error(&format!("{} ({error})", language.menu_error())),
                 }
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null() {
-                    if let Err(error) = update_control_hover(window, &mut *state, None) {
-                        let message = disable_control_fade(window, &mut *state, error);
-                        report_error(&message);
-                    }
+                if !state.is_null()
+                    && let Err(error) = update_control_hover(window, &mut *state, None)
+                {
+                    let message = disable_control_fade(window, &mut *state, error);
+                    report_error(&message);
                 }
                 LRESULT(0)
             }
@@ -1295,6 +1352,105 @@ mod tests {
     };
 
     static MENU_TIMEOUT: AtomicBool = AtomicBool::new(false);
+    static FAILED_CREATION_CLEANED_UP: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn reject_created_window(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        let had_state =
+            message == WM_NCDESTROY && unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } != 0;
+        let result = unsafe { window_proc(window, message, wparam, lparam) };
+        if message == WM_NCDESTROY {
+            FAILED_CREATION_CLEANED_UP.store(
+                had_state && unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } == 0,
+                Ordering::SeqCst,
+            );
+        }
+        if message == WM_CREATE && result.0 == 0 {
+            LRESULT(-1)
+        } else {
+            result
+        }
+    }
+
+    #[test]
+    fn message_loop_reports_errors_without_dispatching() {
+        let mut dispatched = false;
+        let error = pump_messages(
+            |_| {
+                unsafe { SetLastError(WIN32_ERROR(1234)) };
+                BOOL(-1)
+            },
+            |_| dispatched = true,
+        )
+        .unwrap_err();
+        assert_eq!(error.code(), HRESULT::from_win32(1234));
+        assert!(!dispatched);
+    }
+
+    #[test]
+    fn message_loop_dispatches_messages_until_quit() {
+        let mut results = [BOOL(1), BOOL(0)].into_iter();
+        let mut dispatched = 0;
+        pump_messages(|_| results.next().unwrap(), |_| dispatched += 1).unwrap();
+        assert_eq!(dispatched, 1);
+    }
+
+    #[test]
+    fn failed_window_creation_keeps_state_owned_by_caller() {
+        let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }.unwrap();
+        let config = ShieldConfig::default();
+        let mut state = Some(Box::new(PanelState {
+            config,
+            move_cursor: move_cursor().unwrap(),
+            language: Language::English,
+            custom_colors: [COLORREF(0); 16],
+            pressed_button: None,
+            fade: ControlFade::new(Instant::now()),
+            locked: false,
+        }));
+        let result = create_panel_window(
+            instance.into(),
+            w!("PrivacyShield.UnregisteredClass"),
+            config,
+            300,
+            200,
+            &mut state,
+        );
+        assert!(result.is_err());
+        assert!(state.is_some());
+    }
+
+    #[test]
+    fn failed_window_creation_after_transfer_releases_window_state() {
+        let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }.unwrap();
+        let class_name = w!("PrivacyShield.FailedCreationTest");
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(reject_created_window),
+            hInstance: instance.into(),
+            lpszClassName: class_name,
+            ..Default::default()
+        };
+        assert_ne!(unsafe { RegisterClassW(&class) }, 0);
+        FAILED_CREATION_CLEANED_UP.store(false, Ordering::SeqCst);
+        let config = ShieldConfig::default();
+        let mut state = Some(Box::new(PanelState {
+            config,
+            move_cursor: move_cursor().unwrap(),
+            language: Language::English,
+            custom_colors: [COLORREF(0); 16],
+            pressed_button: None,
+            fade: ControlFade::new(Instant::now()),
+            locked: false,
+        }));
+        let result = create_panel_window(instance.into(), class_name, config, 300, 200, &mut state);
+        assert!(result.is_err());
+        assert!(state.is_none());
+        assert!(FAILED_CREATION_CLEANED_UP.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn task_dialog_common_controls_are_activated() -> windows::core::Result<()> {
@@ -1335,7 +1491,7 @@ mod tests {
             };
             assert_ne!(RegisterClassW(&class), 0);
 
-            let state = Box::new(PanelState {
+            let mut state = Some(Box::new(PanelState {
                 config: ShieldConfig::default(),
                 move_cursor: move_cursor().unwrap(),
                 language: Language::English,
@@ -1343,22 +1499,17 @@ mod tests {
                 pressed_button: Some(PanelButton::Menu),
                 fade: ControlFade::new(Instant::now()),
                 locked: false,
-            });
-            let window = CreateWindowExW(
-                Default::default(),
+            }));
+            let window = create_panel_window(
+                instance.into(),
                 class_name,
-                w!(""),
-                WS_POPUP,
-                0,
-                0,
+                ShieldConfig::default(),
                 300,
                 200,
-                None,
-                None,
-                Some(instance.into()),
-                Some(Box::into_raw(state).cast()),
+                &mut state,
             )
             .unwrap();
+            assert!(state.is_none(), "window must own state after creation");
 
             let (button, _) = button_rects(300, GetDpiForWindow(window).max(96));
             let point =

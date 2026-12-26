@@ -30,6 +30,7 @@ struct ComApartment;
 
 impl ComApartment {
     fn new() -> windows::core::Result<Self> {
+        // Every successful initialization, including S_FALSE, needs a matching uninitialize.
         unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
         Ok(Self)
     }
@@ -84,6 +85,7 @@ fn choose_path(window: HWND, language: Language) -> ExportResult<Option<PathBuf>
     filename[..default_name.len()].copy_from_slice(&default_name);
     let title = wide(language.export_shortcut_label());
     let mut filter = wide(language.shortcut_filter());
+    // The common dialog expects label/pattern pairs followed by an extra NUL.
     filter.extend("*.lnk".encode_utf16().chain([0, 0]));
     let mut dialog = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,

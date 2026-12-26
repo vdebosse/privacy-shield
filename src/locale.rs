@@ -145,6 +145,20 @@ impl Language {
         }
     }
 
+    pub fn window_creation_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not create the panel.",
+            Self::French => "Impossible de créer le panneau.",
+        }
+    }
+
+    pub fn message_loop_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not receive window messages.",
+            Self::French => "Impossible de recevoir les messages de la fenêtre.",
+        }
+    }
+
     pub fn repaint_error(self) -> &'static str {
         match self {
             Self::English => "Could not repaint the panel.",
@@ -307,6 +321,26 @@ mod tests {
         );
         assert_eq!(Language::English.about_label(), "About...");
         assert_eq!(Language::French.about_label(), "À propos...");
+    }
+
+    #[test]
+    fn window_lifecycle_errors_are_localized() {
+        assert_eq!(
+            Language::English.window_creation_error(),
+            "Could not create the panel."
+        );
+        assert_eq!(
+            Language::French.window_creation_error(),
+            "Impossible de créer le panneau."
+        );
+        assert_eq!(
+            Language::English.message_loop_error(),
+            "Could not receive window messages."
+        );
+        assert_eq!(
+            Language::French.message_loop_error(),
+            "Impossible de recevoir les messages de la fenêtre."
+        );
     }
 
     #[test]
