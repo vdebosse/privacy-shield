@@ -1,4 +1,7 @@
-use std::mem;
+use std::{
+    mem,
+    time::{Duration, Instant},
+};
 
 use windows::{
     Win32::{
@@ -9,28 +12,36 @@ use windows::{
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
-            Controls::Dialogs::{
-                CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, CommDlgExtendedError,
+            Controls::{
+                Dialogs::{
+                    CC_FULLOPEN, CC_RGBINIT, CHOOSECOLORW, ChooseColorW, CommDlgExtendedError,
+                },
+                WM_MOUSELEAVE,
             },
             HiDpi::{
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
                 SetProcessDpiAwarenessContext,
             },
-            Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture},
+            Input::KeyboardAndMouse::{
+                GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT,
+                TrackMouseEvent,
+            },
             WindowsAndMessaging::{
                 AppendMenuW, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreatePopupMenu,
                 CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW,
-                GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect,
-                HCURSOR, HMENU, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTCLIENT, HTLEFT,
-                HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW,
-                IDC_SIZEALL, LoadCursorW, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG, PostMessageW,
-                PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-                SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-                TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
-                WM_APP, WM_CAPTURECHANGED, WM_CLOSE, WM_CONTEXTMENU, WM_CREATE, WM_DESTROY,
-                WM_DPICHANGED, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_NCDESTROY,
-                WM_NCHITTEST, WM_PAINT, WM_SETCURSOR, WNDCLASSW, WS_EX_NOACTIVATE,
-                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                GWLP_USERDATA, GetClientRect, GetCursorPos, GetMessageW, GetWindowLongPtrW,
+                GetWindowRect, HCURSOR, HMENU, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION,
+                HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
+                HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, KillTimer, LoadCursorW, MF_SEPARATOR,
+                MF_STRING, MINMAXINFO, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+                SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
+                SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD,
+                TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP, WM_CAPTURECHANGED,
+                WM_CLOSE, WM_CONTEXTMENU, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_EXITSIZEMOVE,
+                WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY,
+                WM_NCHITTEST, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_PAINT, WM_SETCURSOR, WM_TIMER,
+                WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                WindowFromPoint,
             },
         },
     },
@@ -52,6 +63,9 @@ const CUSTOM_COLOR_MENU_ID: u32 = 200;
 const CLOSE_MENU_ID: u32 = 201;
 const EXPORT_MENU_ID: u32 = 202;
 const WM_OPEN_PANEL_MENU: u32 = WM_APP + 1;
+const FADE_TIMER_ID: usize = 1;
+const FADE_INTERVAL_MS: u32 = 16;
+const FADE_DURATION: Duration = Duration::from_millis(200);
 
 struct PanelState {
     config: ShieldConfig,
@@ -59,6 +73,45 @@ struct PanelState {
     language: Language,
     custom_colors: [COLORREF; 16],
     pressed_button: Option<PanelButton>,
+    fade: ControlFade,
+}
+
+struct ControlFade {
+    start: Instant,
+    from: u8,
+    target: u8,
+    timer_active: bool,
+    disabled: bool,
+}
+
+impl ControlFade {
+    fn new(now: Instant) -> Self {
+        Self {
+            start: now,
+            from: 0,
+            target: 0,
+            timer_active: false,
+            disabled: false,
+        }
+    }
+
+    fn level(&self, now: Instant) -> u8 {
+        let elapsed = now.saturating_duration_since(self.start).min(FADE_DURATION);
+        let change = i32::from(self.target) - i32::from(self.from);
+        (i32::from(self.from)
+            + change * elapsed.as_millis() as i32 / FADE_DURATION.as_millis() as i32) as u8
+    }
+
+    fn set_hovered(&mut self, hovered: bool, now: Instant) -> bool {
+        let target = if hovered { 100 } else { 0 };
+        if self.target == target {
+            return false;
+        }
+        self.from = self.level(now);
+        self.start = now;
+        self.target = target;
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -221,11 +274,13 @@ fn set_minimum_track_size(info: &mut MINMAXINFO, dpi: u32) {
     info.ptMinTrackSize.y = height;
 }
 
-fn control_color(color: Color) -> COLORREF {
+fn control_color(color: Color, level: u8) -> COLORREF {
     let luminance =
         u32::from(color.red) * 299 + u32::from(color.green) * 587 + u32::from(color.blue) * 114;
     let target: u32 = if luminance >= 128_000 { 0 } else { 255 };
-    let blend = |component: u8| ((u32::from(component) * 55 + target * 45) / 100) as u8;
+    let contrast = 20 + (45 * u32::from(level.min(100)) + 50) / 100;
+    let blend =
+        |component: u8| ((u32::from(component) * (100 - contrast) + target * contrast) / 100) as u8;
     colorref(Color {
         red: blend(color.red),
         green: blend(color.green),
@@ -233,9 +288,9 @@ fn control_color(color: Color) -> COLORREF {
     })
 }
 
-fn paint_buttons(device: HDC, width: i32, dpi: u32, color: Color) {
+fn paint_buttons(device: HDC, width: i32, dpi: u32, color: Color, level: u8) {
     unsafe {
-        let brush = CreateSolidBrush(control_color(color));
+        let brush = CreateSolidBrush(control_color(color, level));
         let (menu, close) = button_rects(width, dpi);
         let _ = FrameRect(device, &menu, brush);
         let _ = FrameRect(device, &close, brush);
@@ -267,6 +322,85 @@ fn paint_buttons(device: HDC, width: i32, dpi: u32, color: Color) {
             }
         }
         let _ = DeleteObject(brush.into());
+    }
+}
+
+fn update_control_hover(
+    window: HWND,
+    state: &mut PanelState,
+    nonclient: Option<bool>,
+) -> windows::core::Result<()> {
+    if state.fade.disabled {
+        return Ok(());
+    }
+    if let Some(nonclient) = nonclient {
+        let mut tracking = TRACKMOUSEEVENT {
+            cbSize: mem::size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: if nonclient {
+                TME_LEAVE | TME_NONCLIENT
+            } else {
+                TME_LEAVE
+            },
+            hwndTrack: window,
+            ..Default::default()
+        };
+        unsafe { TrackMouseEvent(&mut tracking) }?;
+    }
+    let mut point = POINT::default();
+    unsafe { GetCursorPos(&mut point) }?;
+    let hovered = unsafe { WindowFromPoint(point) } == window;
+    let now = Instant::now();
+    if state.fade.set_hovered(hovered, now)
+        && !state.fade.timer_active
+        && state.fade.from != state.fade.target
+    {
+        if unsafe { SetTimer(Some(window), FADE_TIMER_ID, FADE_INTERVAL_MS, None) } == 0 {
+            return Err(windows::core::Error::from_thread());
+        }
+        state.fade.timer_active = true;
+    }
+    Ok(())
+}
+
+fn tick_control_fade(window: HWND, state: &mut PanelState) -> windows::core::Result<()> {
+    if state.fade.disabled || !state.fade.timer_active {
+        return Ok(());
+    }
+    let mut rect = RECT::default();
+    unsafe { GetClientRect(window, &mut rect) }?;
+    let (menu, close) = button_rects(rect.right, unsafe { GetDpiForWindow(window) }.max(96));
+    let controls = RECT {
+        left: menu.left,
+        top: menu.top,
+        right: close.right,
+        bottom: close.bottom,
+    };
+    if !unsafe { InvalidateRect(Some(window), Some(&controls), false) }.as_bool() {
+        return Err(windows::core::Error::from_thread());
+    }
+    if state.fade.level(Instant::now()) == state.fade.target {
+        unsafe { KillTimer(Some(window), FADE_TIMER_ID) }?;
+        state.fade.timer_active = false;
+    }
+    Ok(())
+}
+
+fn disable_control_fade(
+    window: HWND,
+    state: &mut PanelState,
+    error: windows::core::Error,
+) -> String {
+    state.fade.disabled = true;
+    let cleanup = if state.fade.timer_active {
+        unsafe { KillTimer(Some(window), FADE_TIMER_ID) }.err()
+    } else {
+        None
+    };
+    state.fade.timer_active = false;
+    let message = format!("{} ({error})", state.language.control_fade_error());
+    match cleanup {
+        Some(cleanup) => format!("{message} ({cleanup})"),
+        None => message,
     }
 }
 
@@ -404,6 +538,7 @@ pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
         language,
         custom_colors: [COLORREF(0); 16],
         pressed_button: None,
+        fade: ControlFade::new(Instant::now()),
     });
     let state_ptr = (&mut *state as *mut PanelState).cast();
     mem::forget(state);
@@ -498,6 +633,7 @@ unsafe extern "system" fn window_proc(
                             rect.right,
                             GetDpiForWindow(window).max(96),
                             (*state).config.color,
+                            (*state).fade.level(Instant::now()),
                         );
                     }
                 }
@@ -522,6 +658,31 @@ unsafe extern "system" fn window_proc(
                 } else {
                     DefWindowProcW(window, message, wparam, lparam)
                 }
+            }
+            WM_MOUSEMOVE | WM_NCMOUSEMOVE | WM_MOUSELEAVE | WM_NCMOUSELEAVE | WM_EXITSIZEMOVE => {
+                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+                if !state.is_null() {
+                    let nonclient = match message {
+                        WM_MOUSEMOVE => Some(false),
+                        WM_NCMOUSEMOVE => Some(true),
+                        _ => None,
+                    };
+                    if let Err(error) = update_control_hover(window, &mut *state, nonclient) {
+                        let message = disable_control_fade(window, &mut *state, error);
+                        report_error(&message);
+                    }
+                }
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_TIMER if wparam.0 == FADE_TIMER_ID => {
+                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+                if !state.is_null() {
+                    if let Err(error) = tick_control_fade(window, &mut *state) {
+                        let message = disable_control_fade(window, &mut *state, error);
+                        report_error(&message);
+                    }
+                }
+                LRESULT(0)
             }
             WM_LBUTTONDOWN => {
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
@@ -666,6 +827,13 @@ unsafe extern "system" fn window_proc(
                     Ok(None) => {}
                     Err(error) => report_error(&format!("{} ({error})", language.menu_error())),
                 }
+                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+                if !state.is_null() {
+                    if let Err(error) = update_control_hover(window, &mut *state, None) {
+                        let message = disable_control_fade(window, &mut *state, error);
+                        report_error(&message);
+                    }
+                }
                 LRESULT(0)
             }
             WM_GETMINMAXINFO => {
@@ -758,6 +926,7 @@ mod tests {
                 language: Language::English,
                 custom_colors: [COLORREF(0); 16],
                 pressed_button: Some(PanelButton::Menu),
+                fade: ControlFade::new(Instant::now()),
             });
             let window = CreateWindowExW(
                 Default::default(),
@@ -990,7 +1159,35 @@ mod tests {
             green: 255,
             blue: 255,
         };
-        assert_ne!(control_color(black), colorref(black));
-        assert_ne!(control_color(white), colorref(white));
+        for (color, dim, bright) in [(black, 51, 165), (white, 204, 89)] {
+            let silhouette = color_from_colorref(control_color(color, 0));
+            let hovered = color_from_colorref(control_color(color, 100));
+            assert_eq!(silhouette.red, dim);
+            assert_eq!(hovered.red, bright);
+            assert_ne!(silhouette, color);
+            assert!(hovered.red.abs_diff(color.red) > silhouette.red.abs_diff(color.red));
+        }
+    }
+
+    #[test]
+    fn control_fade_reverses_without_jumping() {
+        let start = Instant::now();
+        let mut fade = ControlFade::new(start);
+        assert_eq!(fade.level(start), 0);
+        assert!(fade.set_hovered(true, start));
+        assert_eq!(fade.level(start + Duration::from_millis(100)), 50);
+        let reversal = start + Duration::from_millis(100);
+        assert!(fade.set_hovered(false, reversal));
+        assert_eq!(fade.level(reversal), 50);
+        assert_eq!(fade.level(reversal + Duration::from_millis(100)), 25);
+        let second_reversal = reversal + Duration::from_millis(100);
+        assert!(fade.set_hovered(true, second_reversal));
+        assert_eq!(fade.level(second_reversal), 25);
+        assert_eq!(fade.level(second_reversal + Duration::from_millis(100)), 62);
+        assert_eq!(fade.level(second_reversal + FADE_DURATION), 100);
+        assert!(!fade.set_hovered(true, second_reversal + FADE_DURATION));
+        let fade_out = second_reversal + FADE_DURATION;
+        assert!(fade.set_hovered(false, fade_out));
+        assert_eq!(fade.level(fade_out + FADE_DURATION), 0);
     }
 }

@@ -149,8 +149,8 @@ window/menu lifecycle; use RAII wrappers where practical.
   executable. Local builds use `VERSION`; CI builds use the workflow-generated
   `MAJOR.MINOR.RUN_NUMBER` so Explorer and release assets agree. Windows version
   components are limited to 65535; reject versions that cannot be represented.
-- GitHub Actions runs 10 and 11 published releases `v0.3.10` and `v0.3.11`.
-  The owner validated both assets and the version for `v0.3.10`.
+- GitHub Actions runs 10, 11, and 12 published releases `v0.3.10`, `v0.3.11`,
+  and `v0.3.12`. The owner validated both assets and the version for `v0.3.10`.
 
 ## 5. Data model
 
@@ -301,6 +301,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Implement control fading over 200 ms between 20% and 65% contrast, using native pointer tracking and a timer only during transitions. | Provides a visible silhouette and reversible hover feedback without changing panel opacity or continuously polling. |
 | 2026-12-26 | Localize malformed shortcut save-path errors and validate language selection without changing the owner's Windows settings. | PS-08 requires application-owned errors in English and French; live language-switch checks require owner validation. |
 | 2026-12-26 | Add UC-11 and PS-10 for an illustrated English/French user manual in the repository's GitHub Wiki. | The owner requested bilingual wiki documentation and supplied example screenshots. |
 | 2026-12-26 | Keep the README focused on the current implementation and maintain release history in `CHANGELOG.md`. | The owner requested removing milestone tracking from the README and keeping a separate changelog. |
@@ -458,8 +459,9 @@ authorized committing and pushing the workflow for a live CI scan.
 Run 10 passed checkout, tests, release build, SonarQube scan, packaging and
 publication. Release `v0.3.10` lists both the EXE and ZIP assets. The owner
 validated both downloads and the version. Run 11 also passed and published
-`v0.3.11` with both assets, confirming the build-version increment. PS-07 is
-complete; PS-08 language validation and PS-09 control fading remain.
+`v0.3.11` with both assets, confirming the build-version increment. Run 12
+passed and published `v0.3.12` with EXE and ZIP assets. PS-07 is complete;
+PS-08 retains the validation limitation documented below.
 
 Documentation now describes the current implementation in the README and
 records released changes and a concise Git-history-based summary of development
@@ -480,6 +482,14 @@ Windows required signing out to switch display language, so retaining an
 already-open panel's language across an in-session switch was not manually
 verified; PS-08 remains in progress.
 
+PS-09 is complete. Client and non-client pointer tracking animate the
+control contrast without changing panel opacity or hit-testing. Tests cover
+both transition reversal directions and light/dark contrast.
+`cargo fmt --all -- --check` passed; the Windows-target suite passed 27 unit
+tests and two resource integration tests, and the locked release build
+succeeded. The owner validated the visual and interaction checks, including
+touch. No synthetic screenshots were captured for that owner-run validation.
+
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
@@ -492,7 +502,7 @@ verified; PS-08 remains in progress.
 | PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-11; all NFRs | After PS-09 and PS-10, verify acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | DONE | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Runs 10 and 11 passed and published `v0.3.10` and `v0.3.11`; the owner validated both downloads and the version for run 10. |
 | PS-08 | IN PROGRESS | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Automated language-selection and CLI tests pass; the owner validated English and French. Windows required signing out, so an already-open panel across an in-session language switch remains unverified. |
-| PS-09 | TODO | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Test pointer entry/exit and transition reversal, light/dark colors, touch activation without hover, and unchanged opacity, move/resize and menu/close behavior. Obtain owner visual validation before final release acceptance. |
+| PS-09 | DONE | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Automated fade and contrast tests pass; the owner validated pointer transitions, light/dark colors, opacity, interactions, and touch. |
 | PS-10 | TODO | Prepare and publish illustrated English and French user manuals in the GitHub Wiki. | UC-11 | Review the supplied images for suitability and sensitive content, draft equivalent manuals, obtain owner approval before publishing, then verify both wiki versions, language navigation, image and README links, and owner validation. |
 
 Status semantics:

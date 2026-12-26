@@ -7,6 +7,12 @@ for all published builds.
 
 ## Unreleased
 
+### Added
+
+- Fade panel controls between subtle silhouettes and their hover appearance.
+
+## [0.3.12] - 2026-12-26
+
 ### Fixed
 
 - Localized the shortcut destination-path error in English and French.
@@ -36,5 +42,6 @@ First published Windows x64 executable and ZIP.
 - Fixed CI checkout and shortcut-path testing, and enabled SonarQube scanning
   of tracked files without Git blame/history.
 
+[0.3.12]: https://github.com/vdebosse/privacy-shield/releases/tag/v0.3.12
 [0.3.11]: https://github.com/vdebosse/privacy-shield/releases/tag/v0.3.11
 [0.3.10]: https://github.com/vdebosse/privacy-shield/releases/tag/v0.3.10

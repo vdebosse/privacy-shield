@@ -112,6 +112,13 @@ impl Language {
         }
     }
 
+    pub fn control_fade_error(self) -> &'static str {
+        match self {
+            Self::English => "Could not update the panel controls.",
+            Self::French => "Impossible de mettre à jour les commandes du panneau.",
+        }
+    }
+
     pub fn invalid_arguments(self) -> &'static str {
         match self {
             Self::English => {
