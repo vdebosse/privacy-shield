@@ -12,6 +12,7 @@ for all published builds.
 - Fade panel controls between subtle silhouettes and their hover appearance.
 - Add a per-panel position and size lock, unlocked on launch.
 - Add an About dialog with application details and a repository link.
+- Add color swatches and action icons to the panel menu.
 
 ### Changed
 

@@ -56,10 +56,12 @@ impl Language {
         }
     }
 
-    pub fn lock_label(self) -> &'static str {
-        match self {
-            Self::English => "Lock Position and Size",
-            Self::French => "Verrouiller la position et la taille",
+    pub fn lock_label(self, locked: bool) -> &'static str {
+        match (self, locked) {
+            (Self::English, false) => "Lock Position and Size",
+            (Self::English, true) => "Unlock Position and Size",
+            (Self::French, false) => "Verrouiller la position et la taille",
+            (Self::French, true) => "Déverrouiller la position et la taille",
         }
     }
 
@@ -287,10 +289,21 @@ mod tests {
             Language::French.export_shortcut_label(),
             "Exporter le raccourci..."
         );
-        assert_eq!(Language::English.lock_label(), "Lock Position and Size");
         assert_eq!(
-            Language::French.lock_label(),
+            Language::English.lock_label(false),
+            "Lock Position and Size"
+        );
+        assert_eq!(
+            Language::English.lock_label(true),
+            "Unlock Position and Size"
+        );
+        assert_eq!(
+            Language::French.lock_label(false),
             "Verrouiller la position et la taille"
+        );
+        assert_eq!(
+            Language::French.lock_label(true),
+            "Déverrouiller la position et la taille"
         );
         assert_eq!(Language::English.about_label(), "About...");
         assert_eq!(Language::French.about_label(), "À propos...");

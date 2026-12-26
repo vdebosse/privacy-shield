@@ -259,6 +259,13 @@ arguments; there is no automatic saved configuration.
   must report failures without closing or changing the panel.
 - **Menu grouping (UC-14):** separators divide the color choices, shortcut
   export, lock toggle, About, and Close commands into clear groups.
+- **Menu icons (UC-15):** show each named color as a matching swatch, and show
+  a palette for Custom Color, floppy disk for Export Shortcut, padlock for the
+  lock toggle, question mark for About, and X for Close. Show an open padlock
+  when unlocked and a closed padlock when locked. The localized command text
+  says Lock or Unlock according to the available action. Preserve the native
+  checked state, menu actions, and DPI-aware sizing; Windows may not draw the
+  checkmark alongside the icon.
 - **Multi-monitor:** allow normal virtual-desktop coordinates, including
   negative x/y values. Per-Monitor V2 awareness keeps geometry expressed in
   physical pixels.
@@ -290,7 +297,7 @@ arguments; there is no automatic saved configuration.
 | M3 — Direct manipulation | Interior drag, edge/corner resize, minimum size, mixed-DPI and virtual-desktop handling | Manual Windows checks cover every edge/corner, minimum size, and a monitor left/above the primary display. |
 | M4 — Palette and lifecycle | Right-click palette, immediate swatch changes, native custom-color dialog, Close/Escape/Alt+F4, English/French UI | Each color action updates only that panel; each close action terminates only its process; application text follows the Windows display language. |
 | M5 — Shortcut export | Export the current panel as a Windows shortcut using the button-opened menu and a native Save dialog | A saved shortcut recreates current bounds and color; cancel, replacement confirmation, and errors behave as specified. |
-| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-14 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
+| M6 — Release and acceptance | Standalone release artifact, build/test instructions, size/startup/memory measurements, final manual acceptance | Release `.exe` runs without an installer/runtime; all UC-01–UC-15 scenarios and stated non-functional targets have recorded evidence or explicit deviations. |
 
 ## 9. Brand
 
@@ -315,6 +322,9 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Change the localized lock command between Lock and Unlock as the state changes. | The owner reported that the native checkmark did not appear alongside the icon and requested a text alternative. |
+| 2026-12-26 | Show an open or closed menu padlock matching the panel's unlocked or locked state. | The owner reported that an unchanged icon made the lock state hard to distinguish. |
+| 2026-12-26 | Add swatches and command icons to the existing native panel menu, keeping the lock checkmark and commands. | The owner requested visual menu cues based on the provided terminal-menu example. |
 | 2026-12-26 | Advance the version baseline and Cargo package to `1.0.0`, retaining workflow-run patch numbering. | The owner requested major version 1. |
 | 2026-12-26 | Use the Windows common-controls task dialog with the embedded application icon and build version for About; activate common-controls v6 through an application manifest. | Provides a native actionable repository link without a new dependency or a second version source. |
 | 2026-12-26 | Add UC-12–UC-14 and PS-11 for per-panel geometry locking, an About dialog, and grouped menu commands. While locked, retain menu/close access and block rather than pass through pointer input. | The owner requested these features and selected geometry-only locking to keep the toggle accessible. |
@@ -527,6 +537,18 @@ and three integration tests, the release build reports file and product version
 The owner validated the local version display and authorized commit and push.
 PS-10 and the PS-06 release-acceptance work remain open.
 
+PS-12 is complete. The native menu uses DPI-scaled color swatches and
+command icons while retaining the native checked state. The Windows suite passed
+33 unit and three integration tests, including bitmap mapping, scaling,
+lock-state icons, and cleanup on failure; the locked release build succeeded.
+The owner said the menu looked perfect, then reported that the lock icon
+needed to reflect its state and that the native checkmark did not appear.
+Open and closed lock icons and localized Lock/Unlock action text are now
+implemented; the owner validated these corrections and the menu actions.
+The desktop test tool did not save a synthetic screenshot; focus restoration
+dismissed the popup before it could be captured. The owner authorized commit
+and push.
+
 ### Implementation plan
 
 | ID | Status | Scope | Requirement references | Outcome / exit condition |
@@ -536,12 +558,13 @@ PS-10 and the PS-06 release-acceptance work remain open.
 | PS-03 | DONE | Implement native interior dragging, edge/corner resizing, minimum dimensions, and multi-monitor behavior. | UC-03, UC-04; DPI NFR | Automated tests cover all hit zones, signed coordinates, and minimum size; the owner requested the completed work be pushed. |
 | PS-04 | DONE | Implement palette, native custom color dialog, context-menu Close, and independent multi-process behavior. | UC-05, UC-06, UC-07 | Owner validated the palette, custom-color accept/cancel, independent close, and panel controls. Preserve `WS_EX_NOACTIVATE`; full language validation remains PS-08. |
 | PS-05 | DONE | Export current panel configuration as a Windows shortcut through the menu and a native Save dialog. | UC-08; UC-02, UC-07 | Round-trip and failed-save tests passed; the owner validated shortcut launch, cancellation, and overwrite confirmation. |
-| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-14; all NFRs | After PS-09, PS-10, and PS-11, verify acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
+| PS-06 | TODO | Package and validate the release executable; document reproducible build/test steps and measure non-functional targets. | UC-01–UC-15; all NFRs | After PS-09, PS-10, PS-11, and PS-12, verify acceptance; record size, startup, memory, OS, and manual scenario results, including any target not met. |
 | PS-07 | DONE | Run Windows CI and publish successful main-branch builds with milestone/build SemVer and EXE/ZIP assets. | Section 4.1; owner CI/release request | Runs 10 and 11 passed and published `v0.3.10` and `v0.3.11`; the owner validated both downloads and the version for run 10. |
 | PS-08 | IN PROGRESS | Resolve the Windows display language per launch and localize all application-owned UI and messages in English and French. | UC-09; UC-02, UC-05, UC-08 | Automated language-selection and CLI tests pass; the owner validated English and French. Windows required signing out, so an already-open panel across an in-session language switch remains unverified. |
 | PS-09 | DONE | Fade the menu and close controls between a subtle, always-visible silhouette and their brighter hover appearance. | UC-10; UC-03–UC-07; DPI NFR | Automated fade and contrast tests pass; the owner validated pointer transitions, light/dark colors, opacity, interactions, and touch. |
 | PS-10 | TODO | Prepare and publish illustrated English and French user manuals in the GitHub Wiki. | UC-11 | Review the supplied images for suitability and sensitive content, draft equivalent manuals, obtain owner approval before publishing, then verify both wiki versions, language navigation, image and README links, and owner validation. |
 | PS-11 | DONE | Add per-panel geometry lock, About dialog, and grouped menu commands. | UC-12–UC-14; UC-03–UC-10 | Automated tests and release build passed; the owner validated the requested behavior and authorized committing it. |
+| PS-12 | DONE | Add color swatches and command icons to the panel menu. | UC-15; UC-05, UC-08, UC-12–UC-14 | Automated tests and owner validation passed; the owner authorized commit and push. |
 
 Status semantics:
 

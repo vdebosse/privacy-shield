@@ -17,12 +17,13 @@ your capture setup before relying on an overlay.
   independent panels at once.
 - Drag a panel to move it and drag its edges or corners to resize it.
 - Use the `...` button to choose a palette color or open the native custom-color
-  dialog. Right-clicking the panel does not open the menu.
+  dialog. Menu swatches show the available colors, and icons identify other
+  actions. Right-clicking the panel does not open the menu.
 - Menu and close controls brighten when the pointer enters the panel and fade
   back to visible silhouettes when it leaves.
-- Toggle **Lock Position and Size** in the menu to prevent moving or resizing
-  that panel. The menu and close controls remain usable; new panels start
-  unlocked, including those opened from shortcuts.
+- Choose **Lock Position and Size** to prevent moving or resizing that panel;
+  the menu then offers **Unlock Position and Size**. The menu and close controls
+  remain usable; new panels start unlocked, including those opened from shortcuts.
 - Open **About...** from the menu to see the version, author, and repository link.
 - Close a panel using its `X` button or the menu. Escape and Alt+F4 do not
   target the non-activating panel.

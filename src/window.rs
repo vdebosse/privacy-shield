@@ -7,8 +7,9 @@ use windows::{
     Win32::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::{
-            BeginPaint, ClientToScreen, CreateSolidBrush, DeleteObject, EndPaint, FillRect,
-            FrameRect, HDC, InvalidateRect, PAINTSTRUCT, UpdateWindow,
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, COLOR_MENUTEXT, ClientToScreen,
+            CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS, DeleteObject, EndPaint, FillRect,
+            FrameRect, GetSysColor, HBITMAP, HDC, InvalidateRect, PAINTSTRUCT, UpdateWindow,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -36,12 +37,13 @@ use windows::{
                 GetWindowRect, HCURSOR, HMENU, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION,
                 HTCLIENT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST,
                 HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, KillTimer, LoadCursorW, LoadIconW,
-                MB_ICONERROR, MB_OK, MF_CHECKED, MF_SEPARATOR, MF_STRING, MINMAXINFO, MSG,
-                MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOWNOACTIVATE,
-                SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetCursor,
-                SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD,
-                TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, WM_APP, WM_CAPTURECHANGED,
-                WM_CLOSE, WM_CONTEXTMENU, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_EXITSIZEMOVE,
+                MB_ICONERROR, MB_OK, MENUITEMINFOW, MF_CHECKED, MF_SEPARATOR, MF_STRING,
+                MIIM_BITMAP, MINMAXINFO, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
+                RegisterClassW, SW_SHOWNOACTIVATE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetMenuItemInfoW, SetTimer, SetWindowLongPtrW,
+                SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+                TrackPopupMenu, TranslateMessage, WM_APP, WM_CAPTURECHANGED, WM_CLOSE,
+                WM_CONTEXTMENU, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_EXITSIZEMOVE,
                 WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY,
                 WM_NCHITTEST, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_PAINT, WM_SETCURSOR, WM_TIMER,
                 WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
@@ -426,11 +428,208 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
+#[derive(Clone, Copy)]
+enum MenuIcon {
+    Swatch(Color),
+    Palette,
+    Export,
+    Lock(bool),
+    About,
+    Close,
+}
+
+fn menu_icon_pixels(icon: MenuIcon, dpi: u32, foreground: Color) -> Vec<u32> {
+    let pattern: [&[u8; 12]; 12] = match icon {
+        MenuIcon::Swatch(_) => [
+            b"            ",
+            b" ########## ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" #cccccccc# ",
+            b" ########## ",
+            b"            ",
+        ],
+        MenuIcon::Palette => [
+            b"   ######   ",
+            b"  #      #  ",
+            b" #  #  #  # ",
+            b" #        # ",
+            b" # #      # ",
+            b" #        # ",
+            b" #   ###  # ",
+            b"  #  # # #  ",
+            b"   ###  #   ",
+            b"            ",
+            b"            ",
+            b"            ",
+        ],
+        MenuIcon::Export => [
+            b" #########  ",
+            b" #  #### ## ",
+            b" #  #  #  # ",
+            b" #  ####  # ",
+            b" #        # ",
+            b" # ###### # ",
+            b" # #    # # ",
+            b" # #    # # ",
+            b" # #    # # ",
+            b" # ###### # ",
+            b" ########## ",
+            b"            ",
+        ],
+        MenuIcon::Lock(true) => [
+            b"    ####    ",
+            b"   #    #   ",
+            b"   #    #   ",
+            b"   #    #   ",
+            b"  ########  ",
+            b"  #      #  ",
+            b"  #  ##  #  ",
+            b"  #  ##  #  ",
+            b"  #      #  ",
+            b"  ########  ",
+            b"            ",
+            b"            ",
+        ],
+        MenuIcon::Lock(false) => [
+            b"    ####    ",
+            b"   #    #   ",
+            b"   #        ",
+            b"   #        ",
+            b"  ########  ",
+            b"  #      #  ",
+            b"  #  ##  #  ",
+            b"  #  ##  #  ",
+            b"  #      #  ",
+            b"  ########  ",
+            b"            ",
+            b"            ",
+        ],
+        MenuIcon::About => [
+            b"    ####    ",
+            b"   #    #   ",
+            b"        #   ",
+            b"       #    ",
+            b"      #     ",
+            b"     #      ",
+            b"     #      ",
+            b"            ",
+            b"     #      ",
+            b"     #      ",
+            b"            ",
+            b"            ",
+        ],
+        MenuIcon::Close => [
+            b"            ",
+            b" #        # ",
+            b"  #      #  ",
+            b"   #    #   ",
+            b"    #  #    ",
+            b"     ##     ",
+            b"     ##     ",
+            b"    #  #    ",
+            b"   #    #   ",
+            b"  #      #  ",
+            b" #        # ",
+            b"            ",
+        ],
+    };
+    let opaque = |color: Color| {
+        0xff00_0000
+            | (u32::from(color.red) << 16)
+            | (u32::from(color.green) << 8)
+            | u32::from(color.blue)
+    };
+    let swatch = match icon {
+        MenuIcon::Swatch(color) => opaque(color),
+        _ => opaque(foreground),
+    };
+    let size = scale(16, dpi).max(1) as usize;
+    let mut pixels = vec![0; size * size];
+    for y in 0..size {
+        for x in 0..size {
+            let source_x = x * 16 / size;
+            let source_y = y * 16 / size;
+            if (2..14).contains(&source_x) && (2..14).contains(&source_y) {
+                pixels[y * size + x] = match pattern[source_y - 2][source_x - 2] {
+                    b'#' => opaque(foreground),
+                    b'c' => swatch,
+                    _ => 0,
+                };
+            }
+        }
+    }
+    pixels
+}
+
+fn add_menu_icon(
+    menu: HMENU,
+    id: u32,
+    icon: MenuIcon,
+    dpi: u32,
+    bitmaps: &mut Vec<HBITMAP>,
+) -> windows::core::Result<()> {
+    let size = scale(16, dpi).max(1);
+    let foreground = color_from_colorref(COLORREF(unsafe { GetSysColor(COLOR_MENUTEXT) }));
+    let pixels = menu_icon_pixels(icon, dpi, foreground);
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: size,
+            biHeight: -size,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bits = std::ptr::null_mut();
+    let bitmap = unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }?;
+    bitmaps.push(bitmap);
+    if bits.is_null() {
+        return Err(windows::core::Error::new(
+            HRESULT(0x80004005u32 as i32),
+            "Could not access menu bitmap pixels.",
+        ));
+    }
+    unsafe { std::ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast::<u32>(), pixels.len()) };
+    let item = MENUITEMINFOW {
+        cbSize: mem::size_of::<MENUITEMINFOW>() as u32,
+        fMask: MIIM_BITMAP,
+        hbmpItem: bitmap,
+        ..Default::default()
+    };
+    unsafe { SetMenuItemInfoW(menu, id, false, &item) }
+}
+
+fn delete_menu_bitmaps(bitmaps: Vec<HBITMAP>) -> windows::core::Result<()> {
+    let failures = bitmaps
+        .into_iter()
+        .filter(|bitmap| !unsafe { DeleteObject((*bitmap).into()) }.as_bool())
+        .count();
+    if failures > 0 {
+        return Err(windows::core::Error::new(
+            HRESULT(0x80004005u32 as i32),
+            format!("Could not release {failures} menu bitmap(s)."),
+        ));
+    }
+    Ok(())
+}
+
 fn append_menu_item(
     menu: HMENU,
-    id: usize,
+    id: u32,
     label: &str,
     checked: bool,
+    icon: MenuIcon,
+    dpi: u32,
+    bitmaps: &mut Vec<HBITMAP>,
 ) -> windows::core::Result<()> {
     let label = wide(label);
     let flags = if checked {
@@ -438,32 +637,77 @@ fn append_menu_item(
     } else {
         MF_STRING
     };
-    unsafe { AppendMenuW(menu, flags, id, PCWSTR(label.as_ptr())) }
+    unsafe { AppendMenuW(menu, flags, id as usize, PCWSTR(label.as_ptr())) }?;
+    add_menu_icon(menu, id, icon, dpi, bitmaps)
 }
 
-fn populate_menu(menu: HMENU, language: Language, locked: bool) -> windows::core::Result<()> {
+fn populate_menu(
+    menu: HMENU,
+    language: Language,
+    locked: bool,
+    dpi: u32,
+    bitmaps: &mut Vec<HBITMAP>,
+) -> windows::core::Result<()> {
     for (index, label) in language.palette_names().iter().enumerate() {
-        append_menu_item(menu, (COLOR_MENU_FIRST_ID as usize) + index, label, false)?;
+        append_menu_item(
+            menu,
+            COLOR_MENU_FIRST_ID + index as u32,
+            label,
+            false,
+            MenuIcon::Swatch(NAMED_COLORS[index].1),
+            dpi,
+            bitmaps,
+        )?;
     }
     append_menu_item(
         menu,
-        CUSTOM_COLOR_MENU_ID as usize,
+        CUSTOM_COLOR_MENU_ID,
         language.custom_color_label(),
         false,
+        MenuIcon::Palette,
+        dpi,
+        bitmaps,
     )?;
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
     append_menu_item(
         menu,
-        EXPORT_MENU_ID as usize,
+        EXPORT_MENU_ID,
         language.export_shortcut_label(),
         false,
+        MenuIcon::Export,
+        dpi,
+        bitmaps,
     )?;
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
-    append_menu_item(menu, LOCK_MENU_ID as usize, language.lock_label(), locked)?;
+    append_menu_item(
+        menu,
+        LOCK_MENU_ID,
+        language.lock_label(locked),
+        locked,
+        MenuIcon::Lock(locked),
+        dpi,
+        bitmaps,
+    )?;
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
-    append_menu_item(menu, ABOUT_MENU_ID as usize, language.about_label(), false)?;
+    append_menu_item(
+        menu,
+        ABOUT_MENU_ID,
+        language.about_label(),
+        false,
+        MenuIcon::About,
+        dpi,
+        bitmaps,
+    )?;
     unsafe { AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()) }?;
-    append_menu_item(menu, CLOSE_MENU_ID as usize, language.close_label(), false)
+    append_menu_item(
+        menu,
+        CLOSE_MENU_ID,
+        language.close_label(),
+        false,
+        MenuIcon::Close,
+        dpi,
+        bitmaps,
+    )
 }
 
 fn show_context_menu(
@@ -474,9 +718,16 @@ fn show_context_menu(
     y: i32,
 ) -> windows::core::Result<Option<MenuCommand>> {
     let menu = unsafe { CreatePopupMenu() }?;
+    let mut bitmaps = Vec::new();
     let result: windows::core::Result<Option<MenuCommand>> = unsafe {
         (|| {
-            populate_menu(menu, language, locked)?;
+            populate_menu(
+                menu,
+                language,
+                locked,
+                GetDpiForWindow(window).max(96),
+                &mut bitmaps,
+            )?;
 
             let z_order_flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
             SetWindowPos(window, Some(HWND_NOTOPMOST), 0, 0, 0, 0, z_order_flags)?;
@@ -495,10 +746,21 @@ fn show_context_menu(
         })()
     };
     let destroy_result = unsafe { DestroyMenu(menu) };
-    match (result, destroy_result) {
-        (Err(error), _) => Err(error),
-        (Ok(_), Err(error)) => Err(error),
-        (Ok(command), Ok(())) => Ok(command),
+    let bitmap_result = delete_menu_bitmaps(bitmaps);
+    match (result, destroy_result, bitmap_result) {
+        (Ok(command), Ok(()), Ok(())) => Ok(command),
+        (result, destroy, bitmaps) => {
+            let errors = [result.err(), destroy.err(), bitmaps.err()]
+                .into_iter()
+                .flatten()
+                .map(|error| error.to_string())
+                .collect::<Vec<_>>()
+                .join("; ");
+            Err(windows::core::Error::new(
+                HRESULT(0x80004005u32 as i32),
+                errors,
+            ))
+        }
     }
 }
 
@@ -1018,11 +1280,13 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use windows::{
         Win32::{
+            Graphics::Gdi::{DIBSECTION, GetObjectW},
             System::LibraryLoader::GetProcAddress,
             UI::{
                 Shell::DLLVERSIONINFO,
                 WindowsAndMessaging::{
-                    EndMenu, GetMenuItemCount, GetMenuItemID, GetMenuState, MF_BYPOSITION,
+                    EndMenu, GetMenuItemCount, GetMenuItemID, GetMenuItemInfoW, GetMenuState,
+                    GetMenuStringW, MENUITEMINFOW, MF_BYCOMMAND, MF_BYPOSITION, MIIM_BITMAP,
                     PM_REMOVE, PeekMessageW, WM_NCRBUTTONUP, WM_RBUTTONUP,
                 },
             },
@@ -1206,9 +1470,23 @@ mod tests {
             0,
             CLOSE_MENU_ID,
         ];
-        for locked in [false, true] {
+        for (language, locked, label) in [
+            (Language::English, false, "Lock Position and Size"),
+            (Language::English, true, "Unlock Position and Size"),
+            (
+                Language::French,
+                false,
+                "Verrouiller la position et la taille",
+            ),
+            (
+                Language::French,
+                true,
+                "Déverrouiller la position et la taille",
+            ),
+        ] {
             let menu = unsafe { CreatePopupMenu() }?;
-            populate_menu(menu, Language::English, locked)?;
+            let mut bitmaps = Vec::new();
+            populate_menu(menu, language, locked, 96, &mut bitmaps)?;
             assert_eq!(
                 unsafe { GetMenuItemCount(Some(menu)) },
                 expected.len() as i32
@@ -1221,12 +1499,92 @@ mod tests {
                             & MF_SEPARATOR.0,
                         0
                     );
+                } else {
+                    let mut info = MENUITEMINFOW {
+                        cbSize: mem::size_of::<MENUITEMINFOW>() as u32,
+                        fMask: MIIM_BITMAP,
+                        ..Default::default()
+                    };
+                    unsafe { GetMenuItemInfoW(menu, id, false, &mut info) }?;
+                    assert!(
+                        !info.hbmpItem.is_invalid(),
+                        "missing icon for menu item {id}"
+                    );
+                    let icon = match id {
+                        COLOR_MENU_FIRST_ID..=105 => {
+                            MenuIcon::Swatch(NAMED_COLORS[(id - COLOR_MENU_FIRST_ID) as usize].1)
+                        }
+                        CUSTOM_COLOR_MENU_ID => MenuIcon::Palette,
+                        EXPORT_MENU_ID => MenuIcon::Export,
+                        LOCK_MENU_ID => MenuIcon::Lock(locked),
+                        ABOUT_MENU_ID => MenuIcon::About,
+                        CLOSE_MENU_ID => MenuIcon::Close,
+                        _ => panic!("unexpected menu item {id}"),
+                    };
+                    let mut dib = DIBSECTION::default();
+                    let bytes = mem::size_of::<DIBSECTION>() as i32;
+                    assert_eq!(
+                        unsafe {
+                            GetObjectW(
+                                info.hbmpItem.into(),
+                                bytes,
+                                Some((&mut dib as *mut DIBSECTION).cast()),
+                            )
+                        },
+                        bytes
+                    );
+                    assert!(!dib.dsBm.bmBits.is_null());
+                    let pixels = unsafe {
+                        std::slice::from_raw_parts(dib.dsBm.bmBits.cast::<u32>(), 16 * 16)
+                    };
+                    let color =
+                        color_from_colorref(COLORREF(unsafe { GetSysColor(COLOR_MENUTEXT) }));
+                    assert_eq!(pixels, menu_icon_pixels(icon, 96, color), "menu item {id}");
                 }
             }
             let lock_state = unsafe { GetMenuState(menu, 10, MF_BYPOSITION) };
             assert_eq!(lock_state & MF_CHECKED.0 != 0, locked);
+            let mut text = [0u16; 64];
+            let len = unsafe { GetMenuStringW(menu, LOCK_MENU_ID, Some(&mut text), MF_BYCOMMAND) };
+            assert_eq!(String::from_utf16_lossy(&text[..len as usize]), label);
             unsafe { DestroyMenu(menu) }?;
+            delete_menu_bitmaps(bitmaps)?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn menu_swatches_preserve_palette_colors_at_multiple_dpis() {
+        let foreground = Color {
+            red: 12,
+            green: 34,
+            blue: 56,
+        };
+        for dpi in [96, 192] {
+            let size = scale(16, dpi) as usize;
+            for (_, color) in NAMED_COLORS {
+                let pixels = menu_icon_pixels(MenuIcon::Swatch(color), dpi, foreground);
+                let expected = 0xff00_0000
+                    | (u32::from(color.red) << 16)
+                    | (u32::from(color.green) << 8)
+                    | u32::from(color.blue);
+                assert_eq!(pixels.len(), size * size);
+                assert_eq!(pixels[0], 0);
+                assert_eq!(pixels[(size / 2) * size + size / 2], expected);
+            }
+            assert_ne!(
+                menu_icon_pixels(MenuIcon::Lock(false), dpi, foreground),
+                menu_icon_pixels(MenuIcon::Lock(true), dpi, foreground)
+            );
+        }
+    }
+
+    #[test]
+    fn menu_bitmap_is_released_when_item_creation_fails() -> windows::core::Result<()> {
+        let mut bitmaps = Vec::new();
+        assert!(add_menu_icon(HMENU::default(), 1, MenuIcon::Close, 96, &mut bitmaps).is_err());
+        assert_eq!(bitmaps.len(), 1);
+        delete_menu_bitmaps(bitmaps)?;
         Ok(())
     }
 
