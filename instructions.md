@@ -139,8 +139,11 @@ window/menu lifecycle; use RAII wrappers where practical.
 - The Windows workflow runs the SonarQube scan after the release build using
   project key `privacy-shield`; `SONAR_TOKEN` is supplied by the GitHub secret.
   The scan covers `src` and `build.rs` as source and `tests` as test code;
-  Clippy is available to the Rust analyzer. Fork pull requests skip the scan
-  because repository secrets are unavailable to them.
+  Clippy is available to the Rust analyzer. Generate a Rust LCOV report with
+  `cargo-llvm-cov` in the same tracked-source snapshot that SonarQube scans,
+  using a separate coverage build directory, and pass it to the analyzer.
+  Fork pull requests skip the coverage scan because repository secrets are
+  unavailable to them; the ordinary tests still run.
 - `VERSION` stores a `MAJOR.MINOR.0` baseline. After a milestone is accepted,
   increment the minor component in that file and keep the major component
   unchanged unless the owner requests a major release. Each new workflow run
@@ -323,6 +326,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Generate Rust LCOV coverage in the SonarQube source snapshot with a separate build directory and import it through the Rust analyzer. | The owner requested test coverage in SonarQube; matching source paths prevents the snapshot from invalidating the report. |
 | 2026-12-27 | Pass each generated build version to SonarQube as `sonar.projectVersion`. | The owner requested build-version identification in SonarQube for release activity and accurate new-code tracking. |
 | 2026-12-27 | Restrict SonarQube to Rust source and tests and prepare Clippy in CI. | The owner requested Rust analysis instead of Python helper analysis after installing the Rust plugin. |
 | 2026-12-27 | Reposition an existing panel to the nearest monitor work area on display configuration changes. | Issue #3 reports that a panel can become inaccessible after a monitor becomes primary or its resolution changes; clamping it to the nearest monitor keeps it visible and recoverable. |
@@ -386,6 +390,14 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+SonarQube coverage integration is in progress on branch
+`ci/sonarqube-rust-coverage`. Instrumented tests in a tracked-source snapshot
+passed: 39 unit tests and 3 integration tests. The LCOV report resolved all six
+application source paths in that snapshot and recorded 1,559 of 2,317 lines
+hit. Workflow YAML and coverage wiring checks passed. The owner reviewed and
+authorized the commit; an actual SonarQube import in CI remains pending. The
+owner may request improved coverage after verifying the report.
 
 SonarQube Rust scan configuration now restricts source and test paths and
 prepares Clippy. YAML parsing, scope assertions, and `git diff --check` passed;

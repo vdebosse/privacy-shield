@@ -83,6 +83,30 @@ jobs:
           tar -xf $archive -C $source
           if ($LASTEXITCODE -ne 0) { throw 'Could not extract the scan snapshot.' }
 
+      - name: Generate Rust coverage
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: pwsh
+        run: |
+          rustup component add llvm-tools-preview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo install cargo-llvm-cov --version 0.9.4 --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'privacy-shield-coverage-target'
+          Push-Location (Join-Path $env:RUNNER_TEMP 'privacy-shield-sonar-source')
+          try {
+            cargo llvm-cov --locked --all-targets --target x86_64-pc-windows-msvc --no-clean --lcov --output-path coverage.lcov
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if (-not (Test-Path -LiteralPath coverage.lcov -PathType Leaf)) {
+              throw 'Rust coverage report was not created.'
+            }
+            if (-not (Select-String -LiteralPath coverage.lcov -Pattern '^SF:.*src[\\/](config|window)\.rs$') -or
+                -not (Select-String -LiteralPath coverage.lcov -Pattern '^DA:\d+,[1-9]')) {
+              throw 'Rust coverage report does not contain covered application source.'
+            }
+          } finally {
+            Pop-Location
+          }
+
       - name: SonarQube scan
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: SonarSource/sonarqube-scan-action@v6
@@ -96,6 +120,7 @@ jobs:
             -Dsonar.projectVersion=${{ steps.version.outputs.version }}
             -Dsonar.sources=src,build.rs
             -Dsonar.tests=tests
+            -Dsonar.rust.lcov.reportPaths=coverage.lcov
             -Dsonar.scm.disabled=true
             -Dsonar.scm.exclusions.disabled=true
 
