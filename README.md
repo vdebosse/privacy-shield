@@ -122,8 +122,9 @@ Pillow is only needed to regenerate the icon, not for normal builds.
 ### CI and releases
 
 The Windows workflow checks formatting, runs tests, builds an x64 MSVC release,
-and performs a SonarQube scan before packaging the executable and ZIP. The scan
-uses tracked files without Git blame or history; fork pull requests skip it.
+and performs a SonarQube scan of the Rust source and tests before packaging the
+executable and ZIP. The scan uses tracked files without Git blame or history;
+fork pull requests skip it.
 Successful pushes to `main` publish both files in a GitHub Release; pull
 requests and manual runs do not publish releases.
 

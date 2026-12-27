@@ -138,8 +138,9 @@ window/menu lifecycle; use RAII wrappers where practical.
   available for pull requests and manually triggered runs.
 - The Windows workflow runs the SonarQube scan after the release build using
   project key `privacy-shield`; `SONAR_TOKEN` is supplied by the GitHub secret.
-  Fork pull requests skip the scan because repository secrets are unavailable
-  to them.
+  The scan covers `src` and `build.rs` as source and `tests` as test code;
+  Clippy is available to the Rust analyzer. Fork pull requests skip the scan
+  because repository secrets are unavailable to them.
 - `VERSION` stores a `MAJOR.MINOR.0` baseline. After a milestone is accepted,
   increment the minor component in that file and keep the major component
   unchanged unless the owner requests a major release. Each new workflow run
@@ -322,6 +323,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Restrict SonarQube to Rust source and tests and prepare Clippy in CI. | The owner requested Rust analysis instead of Python helper analysis after installing the Rust plugin. |
 | 2026-12-27 | Set `GIT_DEFAULT_HASH=sha256` for the release job checkout as well as the build job checkout. | Release run 52025021320 failed to fetch this SHA-256 repository because the added checkout initialized a SHA-1 repository. |
 | 2026-12-27 | Align the README with current usage and release behavior, and correct the stale CLI minimum-size statement. | The owner requested README synchronization; the parser accepts positive sizes and the window enlarges them to fit its controls. |
 | 2026-12-27 | Remove the example images from the main repository and maintain the published illustrations in the Wiki. | The owner requested removing duplicate examples and approved deleting the older cropped image that was not published. |
@@ -382,6 +384,11 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+SonarQube Rust scan configuration now restricts source and test paths and
+prepares Clippy. YAML parsing, scope assertions, and `git diff --check` passed;
+the owner reviewed and validated the configuration, but an actual SonarQube
+scan remains pending.
 
 Release workflow repair: run 52025021320 passed
 build, tests, scan, and packaging, but the release checkout failed before

@@ -17,6 +17,7 @@ for all published builds.
 
 ### Changed
 
+- Limit SonarQube analysis to Rust source and tests.
 - Advance the version baseline to 1.0.0.
 - Group color, export, lock, About, and close menu commands with separators.
 - Refresh the extracted use-case and architecture document for the current release.
