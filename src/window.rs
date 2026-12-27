@@ -1490,6 +1490,294 @@ mod tests {
     static MENU_TIMEOUT: AtomicBool = AtomicBool::new(false);
     static FAILED_CREATION_CLEANED_UP: AtomicBool = AtomicBool::new(false);
 
+    struct TestPanel(HWND);
+
+    impl TestPanel {
+        fn new() -> Self {
+            static REGISTER: std::sync::Once = std::sync::Once::new();
+            let instance = unsafe { GetModuleHandleW(PCWSTR::null()) }.unwrap();
+            let class_name = w!("PrivacyShield.MessageHandlerTests");
+            REGISTER.call_once(|| {
+                let class = WNDCLASSW {
+                    lpfnWndProc: Some(window_proc),
+                    hInstance: instance.into(),
+                    lpszClassName: class_name,
+                    ..Default::default()
+                };
+                assert_ne!(unsafe { RegisterClassW(&class) }, 0);
+            });
+            let config = ShieldConfig::default();
+            let mut state = Some(Box::new(PanelState {
+                config,
+                move_cursor: move_cursor().unwrap(),
+                language: Language::English,
+                custom_colors: [COLORREF(0); 16],
+                pressed_button: None,
+                fade: ControlFade::new(Instant::now()),
+                locked: false,
+            }));
+            let window =
+                create_panel_window(instance.into(), class_name, config, 300, 200, &mut state)
+                    .unwrap();
+            assert!(state.is_none());
+            Self(window)
+        }
+
+        fn state(&self) -> &PanelState {
+            let state = unsafe { GetWindowLongPtrW(self.0, GWLP_USERDATA) } as *const PanelState;
+            assert!(!state.is_null());
+            // The test window owns this state until it is destroyed.
+            unsafe { &*state }
+        }
+
+        fn state_mut(&mut self) -> &mut PanelState {
+            let state = unsafe { GetWindowLongPtrW(self.0, GWLP_USERDATA) } as *mut PanelState;
+            assert!(!state.is_null());
+            unsafe { &mut *state }
+        }
+
+        fn message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+            unsafe { window_proc(self.0, message, wparam, lparam) }
+        }
+    }
+
+    impl Drop for TestPanel {
+        fn drop(&mut self) {
+            unsafe { DestroyWindow(self.0) }.unwrap();
+        }
+    }
+
+    fn mouse_position(x: i32, y: i32) -> LPARAM {
+        LPARAM(((x as u16 as u32) | ((y as u16 as u32) << 16)) as isize)
+    }
+
+    #[test]
+    fn window_message_hit_testing_respects_the_lock() {
+        let mut panel = TestPanel::new();
+        let mut rect = RECT::default();
+        unsafe { GetWindowRect(panel.0, &mut rect) }.unwrap();
+        let point = mouse_position(rect.left + 100, rect.top + 100);
+        assert_eq!(
+            panel.message(WM_NCHITTEST, WPARAM(0), point).0,
+            HTCAPTION as isize
+        );
+        panel.state_mut().locked = true;
+        assert_eq!(
+            panel.message(WM_NCHITTEST, WPARAM(0), point).0,
+            HTCLIENT as isize
+        );
+    }
+
+    #[test]
+    fn caption_cursor_message_uses_the_move_cursor() {
+        let panel = TestPanel::new();
+        assert_eq!(
+            panel
+                .message(WM_SETCURSOR, WPARAM(0), LPARAM(HTCAPTION as isize))
+                .0,
+            1
+        );
+    }
+
+    #[test]
+    fn mouse_leave_starts_fade_out_for_an_unhovered_panel() {
+        let mut panel = TestPanel::new();
+        panel.state_mut().fade.from = 100;
+        panel.state_mut().fade.target = 100;
+        panel.message(WM_MOUSELEAVE, WPARAM(0), LPARAM(0));
+        assert_eq!(panel.state().fade.target, 0);
+        assert!(panel.state().fade.timer_active);
+        unsafe { KillTimer(Some(panel.0), FADE_TIMER_ID) }.unwrap();
+    }
+
+    #[test]
+    fn menu_lock_command_toggles_the_panel_state() {
+        let panel = TestPanel::new();
+        for expected in [true, false] {
+            assert!(unsafe {
+                handle_menu_result(
+                    panel.0,
+                    Language::English,
+                    Ok(Some(MenuCommand::ToggleLock)),
+                )
+            });
+            assert_eq!(panel.state().locked, expected);
+        }
+        assert!(unsafe { handle_menu_result(panel.0, Language::English, Ok(None)) });
+        assert!(!panel.state().locked);
+    }
+
+    #[test]
+    fn menu_result_is_ignored_when_the_panel_was_destroyed() {
+        let panel = TestPanel::new();
+        let window = panel.0;
+        drop(panel);
+        assert!(!unsafe {
+            handle_menu_result(window, Language::English, Ok(Some(MenuCommand::ToggleLock)))
+        });
+    }
+
+    #[test]
+    fn mouse_release_only_posts_close_for_a_matching_pressed_button() {
+        let mut panel = TestPanel::new();
+        let dpi = unsafe { GetDpiForWindow(panel.0) }.max(96);
+        let (menu, close) = button_rects(300, dpi);
+        let menu_point = mouse_position(menu.left + 1, menu.top + 1);
+        let close_point = mouse_position(close.left + 1, close.top + 1);
+        panel.state_mut().pressed_button = Some(PanelButton::Close);
+        panel.message(WM_LBUTTONUP, WPARAM(0), menu_point);
+        let mut message = MSG::default();
+        assert!(
+            !unsafe { PeekMessageW(&mut message, Some(panel.0), WM_CLOSE, WM_CLOSE, PM_REMOVE) }
+                .as_bool()
+        );
+        assert_eq!(panel.state().pressed_button, None);
+
+        panel.state_mut().pressed_button = Some(PanelButton::Close);
+        panel.message(WM_LBUTTONUP, WPARAM(0), close_point);
+        assert!(
+            unsafe { PeekMessageW(&mut message, Some(panel.0), WM_CLOSE, WM_CLOSE, PM_REMOVE) }
+                .as_bool()
+        );
+    }
+
+    #[test]
+    fn capture_change_cancels_the_pressed_button() {
+        let mut panel = TestPanel::new();
+        panel.state_mut().pressed_button = Some(PanelButton::Menu);
+        panel.message(WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+        assert_eq!(panel.state().pressed_button, None);
+    }
+
+    #[test]
+    fn pressing_menu_button_captures_mouse_until_release() {
+        let panel = TestPanel::new();
+        let dpi = unsafe { GetDpiForWindow(panel.0) }.max(96);
+        let (menu, _) = button_rects(300, dpi);
+        let point = mouse_position(menu.left + 1, menu.top + 1);
+        panel.message(WM_LBUTTONDOWN, WPARAM(0), point);
+        assert_eq!(panel.state().pressed_button, Some(PanelButton::Menu));
+        assert_eq!(unsafe { GetCapture() }, panel.0);
+        panel.message(WM_LBUTTONUP, WPARAM(0), point);
+        assert_ne!(unsafe { GetCapture() }, panel.0);
+        assert_eq!(panel.state().pressed_button, None);
+        let mut message = MSG::default();
+        assert!(
+            unsafe {
+                PeekMessageW(
+                    &mut message,
+                    Some(panel.0),
+                    WM_OPEN_PANEL_MENU,
+                    WM_OPEN_PANEL_MENU,
+                    PM_REMOVE,
+                )
+            }
+            .as_bool()
+        );
+    }
+
+    #[test]
+    fn color_menu_command_updates_the_panel_color() {
+        let panel = TestPanel::new();
+        let color = Color {
+            red: 12,
+            green: 34,
+            blue: 56,
+        };
+        assert!(unsafe {
+            handle_menu_result(
+                panel.0,
+                Language::English,
+                Ok(Some(MenuCommand::Color(color))),
+            )
+        });
+        assert_eq!(panel.state().config.color, color);
+    }
+
+    #[test]
+    fn display_change_repositions_an_offscreen_panel() {
+        let panel = TestPanel::new();
+        unsafe {
+            SetWindowPos(
+                panel.0,
+                None,
+                -30000,
+                -30000,
+                300,
+                200,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+        }
+        .unwrap();
+        panel.message(WM_DISPLAYCHANGE, WPARAM(0), LPARAM(0));
+        let mut rect = RECT::default();
+        unsafe { GetWindowRect(panel.0, &mut rect) }.unwrap();
+        let monitor = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST) };
+        let mut info = MONITORINFO {
+            cbSize: mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        assert!(unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool());
+        assert!(rect.left >= info.rcWork.left);
+        assert!(rect.top >= info.rcWork.top);
+        assert!(rect.right <= info.rcWork.right);
+        assert!(rect.bottom <= info.rcWork.bottom);
+    }
+
+    #[test]
+    fn window_messages_apply_minimum_tracking_and_dpi_sizes() {
+        let panel = TestPanel::new();
+        let mut info = MINMAXINFO::default();
+        panel.message(
+            WM_GETMINMAXINFO,
+            WPARAM(0),
+            LPARAM((&mut info as *mut MINMAXINFO) as isize),
+        );
+        let dpi = unsafe { GetDpiForWindow(panel.0) }.max(96);
+        let (width, height) = minimum_size(dpi);
+        assert_eq!(
+            (info.ptMinTrackSize.x, info.ptMinTrackSize.y),
+            (width, height)
+        );
+
+        let suggested = RECT {
+            left: 20,
+            top: 20,
+            right: 21,
+            bottom: 21,
+        };
+        panel.message(
+            WM_DPICHANGED,
+            WPARAM(96),
+            LPARAM((&suggested as *const RECT) as isize),
+        );
+        let mut actual = RECT::default();
+        unsafe { GetWindowRect(panel.0, &mut actual) }.unwrap();
+        let (width, height) = minimum_size(96);
+        assert_eq!((actual.left, actual.top), (20, 20));
+        assert_eq!(
+            (actual.right - actual.left, actual.bottom - actual.top),
+            (width, height)
+        );
+    }
+
+    #[test]
+    fn fade_timer_message_stops_the_timer_at_the_target() {
+        let mut panel = TestPanel::new();
+        assert_ne!(
+            unsafe { SetTimer(Some(panel.0), FADE_TIMER_ID, FADE_INTERVAL_MS, None) },
+            0
+        );
+        let fade = &mut panel.state_mut().fade;
+        fade.start = Instant::now() - FADE_DURATION;
+        fade.from = 0;
+        fade.target = 100;
+        fade.timer_active = true;
+        panel.message(WM_TIMER, WPARAM(FADE_TIMER_ID), LPARAM(0));
+        assert!(!panel.state().fade.timer_active);
+        assert_eq!(panel.state().fade.level(Instant::now()), 100);
+    }
+
     unsafe extern "system" fn reject_created_window(
         window: HWND,
         message: u32,
