@@ -134,8 +134,15 @@ window/menu lifecycle; use RAII wrappers where practical.
 - Verify binary size, cold startup latency, and per-instance memory on release
   builds rather than assuming estimates from the source document are met.
 - GitHub Actions tests and builds the x64 MSVC target and publishes both the
-  executable and a ZIP on successful `main` pushes. CI artifacts are also
-  available for pull requests and manually triggered runs.
+  executable and a ZIP on successful `main` pushes when application, test,
+  build, resource, or CI files changed since the latest published release.
+  Documentation-only builds do not create a release or tag. CI artifacts are
+  also available for pull requests and manually triggered runs.
+- Generate each release's notes from entries newly added to the `Unreleased`
+  section since the preceding published release tag, preserving their
+  changelog headings and multiline content. If there are no new entries,
+  explicitly say that there are no notable changes. Fail rather than publish
+  misleading notes if the previous release or changelog cannot be read.
 - The Windows workflow runs the SonarQube scan after the release build using
   project key `privacy-shield`; `SONAR_TOKEN` is supplied by the GitHub secret.
   The scan covers `src` and `build.rs` as source and `tests` as test code;
@@ -326,6 +333,8 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Skip publishing releases and tags without application, test, build, resource, or CI changes since the latest release; remove the documentation-only v1.0.16 release while retaining its tag. | The owner requested avoiding release-page clutter from builds without code changes. |
+| 2026-12-27 | Generate release notes by comparing the current and previous published tags' Unreleased changelog entries, and correct existing releases from v1.0.13 onward. | The owner requested version-to-version notes instead of repeating all accumulated Unreleased entries. |
 | 2026-12-27 | Add focused regression tests for the refactored panel message handlers and console output. | Build 1.0.21 failed the 80% new-code coverage gate; the later passing gate has a newer baseline and does not establish that the previously uncovered behavior is tested. |
 | 2026-12-27 | Refactor the Win32 message procedure and console output into focused handlers without changing behavior. | SonarQube reports cognitive complexity above its threshold in both functions; preserve message routing and error handling. |
 | 2026-12-27 | Generate Rust LCOV coverage in the SonarQube source snapshot with a separate build directory and import it through the Rust analyzer. | The owner requested test coverage in SonarQube; matching source paths prevents the snapshot from invalidating the report. |
@@ -392,6 +401,18 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+Release-note delta generation is in progress on branch
+`fix/release-changelog-deltas`. The seven published releases from v1.0.13
+through v1.0.24 were updated and individually verified against their adjacent
+tag snapshots; their original notes were backed up in the session workspace.
+The owner then requested skipping documentation-only releases and authorized
+deleting v1.0.16 while retaining its tag. The release and its assets were
+deleted and the tag remains; v1.0.18's notes match its new v1.0.15 baseline.
+PowerShell regression tests cover release-note deltas and release eligibility,
+including the documentation-only v1.0.15-to-v1.0.16 comparison. Workflow YAML
+validation passed. The owner validated the changes and authorized the commit;
+an actual CI release is still pending.
 
 Coverage regression tests are in progress on branch `test/sonar-coverage`.
 Build 1.0.21 failed the 80% new-code coverage condition; build 1.0.22 passed
@@ -791,6 +812,7 @@ keep its generated cache current. Do not maintain per-file metadata snapshots.
 |---|---|
 | Format check | `cargo fmt --all -- --check` |
 | Unit/integration tests | `cargo test --all-targets` |
+| Release workflow regression tests | `.\.github\scripts\test-release-notes.ps1`; `.\.github\scripts\test-release-changes.ps1` |
 | Windows x64 MSVC release build | `cargo build --release --target x86_64-pc-windows-msvc` |
 | Inspect release executable size | `(Get-Item target\x86_64-pc-windows-msvc\release\PrivacyShield.exe).Length` |
 | Code graph (Python) | `python workdir\code-graph.py query "<regex>"`; `python workdir\code-graph.py outline <repo-relative-path>` |
