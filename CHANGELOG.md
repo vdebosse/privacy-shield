@@ -17,6 +17,7 @@ for all published builds.
 
 ### Changed
 
+- Limit SonarQube analysis to Rust source and tests.
 - Advance the version baseline to 1.0.0.
 - Group color, export, lock, About, and close menu commands with separators.
 - Refresh the extracted use-case and architecture document for the current release.
@@ -26,6 +27,7 @@ for all published builds.
 
 ### Fixed
 
+- Reposition panels into a visible monitor work area after display configuration changes.
 - Handle window-message failures and release panel state when window creation fails.
 - Initialize the release checkout with SHA-256 to support the repository's Git format.
 

@@ -51,7 +51,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustup component add rustfmt
+          rustup component add rustfmt clippy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check formatting
@@ -93,6 +93,9 @@ jobs:
           projectBaseDir: ${{ runner.temp }}\privacy-shield-sonar-source
           args: >-
             -Dsonar.projectKey=privacy-shield
+            -Dsonar.projectVersion=${{ steps.version.outputs.version }}
+            -Dsonar.sources=src,build.rs
+            -Dsonar.tests=tests
             -Dsonar.scm.disabled=true
             -Dsonar.scm.exclusions.disabled=true
 
