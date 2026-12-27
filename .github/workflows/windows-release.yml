@@ -93,6 +93,7 @@ jobs:
           projectBaseDir: ${{ runner.temp }}\privacy-shield-sonar-source
           args: >-
             -Dsonar.projectKey=privacy-shield
+            -Dsonar.projectVersion=${{ steps.version.outputs.version }}
             -Dsonar.sources=src,build.rs
             -Dsonar.tests=tests
             -Dsonar.scm.disabled=true

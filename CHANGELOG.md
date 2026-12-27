@@ -27,6 +27,7 @@ for all published builds.
 
 ### Fixed
 
+- Reposition panels into a visible monitor work area after display configuration changes.
 - Handle window-message failures and release panel state when window creation fails.
 - Initialize the release checkout with SHA-256 to support the repository's Git format.
 

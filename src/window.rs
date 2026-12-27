@@ -12,7 +12,8 @@ use windows::{
         Graphics::Gdi::{
             BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, COLOR_MENUTEXT, ClientToScreen,
             CreateDIBSection, CreateSolidBrush, DIB_RGB_COLORS, DeleteObject, EndPaint, FillRect,
-            FrameRect, GetSysColor, HBITMAP, HDC, InvalidateRect, PAINTSTRUCT, UpdateWindow,
+            FrameRect, GetMonitorInfoW, GetSysColor, HBITMAP, HDC, InvalidateRect,
+            MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, PAINTSTRUCT, UpdateWindow,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -46,11 +47,11 @@ use windows::{
                 SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetMenuItemInfoW, SetTimer, SetWindowLongPtrW,
                 SetWindowPos, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
                 TrackPopupMenu, TranslateMessage, WM_APP, WM_CAPTURECHANGED, WM_CLOSE,
-                WM_CONTEXTMENU, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_EXITSIZEMOVE,
-                WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCDESTROY,
-                WM_NCHITTEST, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_PAINT, WM_SETCURSOR, WM_TIMER,
-                WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
-                WindowFromPoint,
+                WM_CONTEXTMENU, WM_CREATE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
+                WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+                WM_NCDESTROY, WM_NCHITTEST, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_PAINT,
+                WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE,
+                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WindowFromPoint,
             },
         },
     },
@@ -239,6 +240,54 @@ fn minimum_size(dpi: u32) -> (i32, i32) {
 fn clamped_size(width: i32, height: i32, dpi: u32) -> (i32, i32) {
     let (min_width, min_height) = minimum_size(dpi);
     (width.max(min_width), height.max(min_height))
+}
+
+fn clamp_rect_to_visible_work_area(rect: RECT, work_area: RECT) -> RECT {
+    let work_width = (work_area.right - work_area.left).max(1);
+    let work_height = (work_area.bottom - work_area.top).max(1);
+    let width = (rect.right - rect.left).clamp(1, work_width);
+    let height = (rect.bottom - rect.top).clamp(1, work_height);
+    let left = rect.left.clamp(work_area.left, work_area.right - width);
+    let top = rect.top.clamp(work_area.top, work_area.bottom - height);
+
+    RECT {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    }
+}
+
+fn reposition_window_on_visible_monitor(window: HWND) -> windows::core::Result<()> {
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(window, &mut rect) }?;
+
+    let monitor = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST) };
+    if monitor.is_invalid() {
+        return Ok(());
+    }
+
+    let mut monitor_info = MONITORINFO {
+        cbSize: mem::size_of::<MONITORINFO>() as u32,
+        ..unsafe { mem::zeroed() }
+    };
+    if unsafe { GetMonitorInfoW(monitor, &mut monitor_info) }.0 == 0 {
+        return Err(windows::core::Error::from_thread());
+    }
+
+    let clamped = clamp_rect_to_visible_work_area(rect, monitor_info.rcWork);
+    unsafe {
+        SetWindowPos(
+            window,
+            None,
+            clamped.left,
+            clamped.top,
+            clamped.right - clamped.left,
+            clamped.bottom - clamped.top,
+            SWP_NOACTIVATE,
+        )
+    }
+    .map(|_| ())
 }
 
 fn button_at(width: i32, x: i32, y: i32, dpi: u32) -> Option<PanelButton> {
@@ -1289,6 +1338,15 @@ unsafe extern "system" fn window_proc(
                     DefWindowProcW(window, message, wparam, lparam)
                 }
             }
+            WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
+                if let Err(error) = reposition_window_on_visible_monitor(window) {
+                    let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+                    if !state.is_null() {
+                        report_error(&format!("{} ({error})", (*state).language.repaint_error()));
+                    }
+                }
+                LRESULT(0)
+            }
             WM_DPICHANGED => {
                 let suggested = lparam.0 as *const RECT;
                 if !suggested.is_null() {
@@ -1826,6 +1884,29 @@ mod tests {
         assert_eq!(panel_hit_test(rect, -1, 100, 96, true), None);
         assert_eq!(button_at(300, 210, 15, 96), Some(PanelButton::Menu));
         assert_eq!(button_at(300, 270, 15, 96), Some(PanelButton::Close));
+    }
+
+    #[test]
+    fn panel_rect_is_clamped_to_the_visible_work_area() {
+        let rect = RECT {
+            left: -2000,
+            top: 900,
+            right: -1700,
+            bottom: 1100,
+        };
+        let work_area = RECT {
+            left: -1920,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+
+        let clamped = clamp_rect_to_visible_work_area(rect, work_area);
+
+        assert_eq!(clamped.left, -1920);
+        assert_eq!(clamped.top, 880);
+        assert_eq!(clamped.right, -1620);
+        assert_eq!(clamped.bottom, 1080);
     }
 
     #[test]

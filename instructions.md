@@ -323,7 +323,9 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Pass each generated build version to SonarQube as `sonar.projectVersion`. | The owner requested build-version identification in SonarQube for release activity and accurate new-code tracking. |
 | 2026-12-27 | Restrict SonarQube to Rust source and tests and prepare Clippy in CI. | The owner requested Rust analysis instead of Python helper analysis after installing the Rust plugin. |
+| 2026-12-27 | Reposition an existing panel to the nearest monitor work area on display configuration changes. | Issue #3 reports that a panel can become inaccessible after a monitor becomes primary or its resolution changes; clamping it to the nearest monitor keeps it visible and recoverable. |
 | 2026-12-27 | Set `GIT_DEFAULT_HASH=sha256` for the release job checkout as well as the build job checkout. | Release run 52025021320 failed to fetch this SHA-256 repository because the added checkout initialized a SHA-1 repository. |
 | 2026-12-27 | Align the README with current usage and release behavior, and correct the stale CLI minimum-size statement. | The owner requested README synchronization; the parser accepts positive sizes and the window enlarges them to fit its controls. |
 | 2026-12-27 | Remove the example images from the main repository and maintain the published illustrations in the Wiki. | The owner requested removing duplicate examples and approved deleting the older cropped image that was not published. |
@@ -389,6 +391,14 @@ SonarQube Rust scan configuration now restricts source and test paths and
 prepares Clippy. YAML parsing, scope assertions, and `git diff --check` passed;
 the owner reviewed and validated the configuration, but an actual SonarQube
 scan remains pending.
+
+Issue #3 investigation in progress on branch `fix/issue-3-display-reposition`.
+The panel now reconciles its position with the nearest monitor work area on
+`WM_DISPLAYCHANGE` and `WM_SETTINGCHANGE`; a regression test covers left/right
+and vertical clamping. `cargo fmt --all -- --check`, all 39 unit tests plus
+3 executable integration tests, strict Clippy, and the locked MSVC release build
+passed. The owner validated the display-change behavior. SonarQube scans now
+receive the generated build version as `sonar.projectVersion`.
 
 Release workflow repair: run 52025021320 passed
 build, tests, scan, and packaging, but the release checkout failed before
