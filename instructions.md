@@ -326,6 +326,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Add focused regression tests for the refactored panel message handlers and console output. | Build 1.0.21 failed the 80% new-code coverage gate; the later passing gate has a newer baseline and does not establish that the previously uncovered behavior is tested. |
 | 2026-12-27 | Refactor the Win32 message procedure and console output into focused handlers without changing behavior. | SonarQube reports cognitive complexity above its threshold in both functions; preserve message routing and error handling. |
 | 2026-12-27 | Generate Rust LCOV coverage in the SonarQube source snapshot with a separate build directory and import it through the Rust analyzer. | The owner requested test coverage in SonarQube; matching source paths prevents the snapshot from invalidating the report. |
 | 2026-12-27 | Pass each generated build version to SonarQube as `sonar.projectVersion`. | The owner requested build-version identification in SonarQube for release activity and accurate new-code tracking. |
@@ -391,6 +392,19 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+Coverage regression tests are in progress on branch `test/sonar-coverage`.
+Build 1.0.21 failed the 80% new-code coverage condition; build 1.0.22 passed
+after the previous-version baseline advanced. SonarQube reported 65.3%
+overall coverage before these tests. Added hidden-window and console regression
+tests; the Windows instrumented run passed 54 unit and 3 integration tests,
+with 77.47% overall LCOV line coverage. Local LCOV covers all 268 instrumented
+lines added in the Rust files relative to `main`. Relative to pre-refactor
+commit `910d152`, the changed-line LCOV estimate is 75.4%, below 80%; it is
+not the SonarQube new-code calculation. Formatting and strict Clippy passed.
+The owner validated the tests and requested a pull request. A subsequent
+SonarQube scan remains necessary; do not claim the historical failing gate has
+been repaired or the new gate has passed.
 
 SonarQube cognitive-complexity refactoring is in progress on branch
 `refactor/sonar-complexity`. The console output and panel window procedure were

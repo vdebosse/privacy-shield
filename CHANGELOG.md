@@ -9,6 +9,7 @@ for all published builds.
 
 ### Added
 
+- Add regression tests for panel message handling and redirected console output.
 - Generate Rust test coverage reports for SonarQube analysis.
 - Fade panel controls between subtle silhouettes and their hover appearance.
 - Add a per-panel position and size lock, unlocked on launch.

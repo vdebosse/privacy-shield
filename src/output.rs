@@ -132,3 +132,53 @@ pub fn show(text: &str, error: bool, ansi: bool) -> Result<(), Box<dyn std::erro
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    #[test]
+    fn redirected_console_output_preserves_unicode_and_omits_ansi_sequences() {
+        const CHILD: &str = "PRIVACY_SHIELD_REDIRECTED_OUTPUT_TEST";
+        const TEXT: &str = "Privacy Shield: café";
+        if std::env::var_os(CHILD).is_some() {
+            console(TEXT, true).unwrap();
+            return;
+        }
+
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "output::tests::redirected_console_output_preserves_unicode_and_omits_ansi_sequences",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains(TEXT), "{stdout:?}");
+        assert!(!stdout.contains('\x1b'), "{stdout:?}");
+    }
+
+    #[test]
+    fn console_write_reports_invalid_handle() {
+        let error = write_console_text(HANDLE::default(), CONSOLE_MODE(0), "text", false)
+            .expect_err("writing to an invalid console handle must fail");
+        assert_eq!(
+            error.downcast_ref::<windows::core::Error>().unwrap().code(),
+            HRESULT::from_win32(ERROR_INVALID_HANDLE.0)
+        );
+    }
+
+    #[test]
+    fn ansi_console_write_reports_mode_failure() {
+        let error = write_console_text(HANDLE::default(), CONSOLE_MODE(0), "text", true)
+            .expect_err("enabling ANSI mode on an invalid handle must fail");
+        assert_eq!(
+            error.downcast_ref::<windows::core::Error>().unwrap().code(),
+            HRESULT::from_win32(ERROR_INVALID_HANDLE.0)
+        );
+    }
+}
