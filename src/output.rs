@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER,
+    ERROR_ACCESS_DENIED, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, HANDLE,
 };
 use windows::Win32::System::Console::{
     ATTACH_PARENT_PROCESS, AttachConsole, CONSOLE_MODE, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
@@ -52,6 +52,53 @@ fn dialog(text: &str, error: bool) -> windows::core::Result<()> {
     }
 }
 
+fn write_console_content(
+    handle: HANDLE,
+    content: &[u16],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut offset = 0;
+    while offset < content.len() {
+        let mut written = 0;
+        unsafe { WriteConsoleW(handle, &content[offset..], Some(&mut written), None) }?;
+        if written == 0 {
+            return Err(io::Error::new(io::ErrorKind::WriteZero, "empty console write").into());
+        }
+        offset += written as usize;
+    }
+    Ok(())
+}
+
+fn write_console_text(
+    handle: HANDLE,
+    mode: CONSOLE_MODE,
+    text: &str,
+    ansi: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if ansi {
+        unsafe { SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) }?;
+    }
+    let content = if ansi {
+        format!("\x1b[1m{text}\x1b[0m")
+    } else {
+        format!("{text}\n")
+    };
+    let content: Vec<u16> = content.encode_utf16().collect();
+    let write_result = write_console_content(handle, &content);
+    let restore_result = if ansi {
+        unsafe { SetConsoleMode(handle, mode) }
+    } else {
+        Ok(())
+    };
+    match (write_result, restore_result) {
+        (Err(write), Err(restore)) => {
+            Err(format!("{write}; failed to restore console mode: {restore}").into())
+        }
+        (Err(error), _) => Err(error),
+        (_, Err(error)) => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
 fn console(text: &str, ansi: bool) -> Result<(), Box<dyn std::error::Error>> {
     let handle = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }?;
     if handle.is_invalid() {
@@ -60,42 +107,7 @@ fn console(text: &str, ansi: bool) -> Result<(), Box<dyn std::error::Error>> {
 
     let mut mode = CONSOLE_MODE(0);
     if unsafe { GetConsoleMode(handle, &mut mode) }.is_ok() {
-        if ansi {
-            unsafe { SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) }?;
-        }
-        let content = if ansi {
-            format!("\x1b[1m{text}\x1b[0m")
-        } else {
-            format!("{text}\n")
-        };
-        let content: Vec<u16> = content.encode_utf16().collect();
-        let write_result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            let mut offset = 0;
-            while offset < content.len() {
-                let mut written = 0;
-                unsafe { WriteConsoleW(handle, &content[offset..], Some(&mut written), None) }?;
-                if written == 0 {
-                    return Err(
-                        io::Error::new(io::ErrorKind::WriteZero, "empty console write").into(),
-                    );
-                }
-                offset += written as usize;
-            }
-            Ok(())
-        })();
-        let restore_result = if ansi {
-            unsafe { SetConsoleMode(handle, mode) }
-        } else {
-            Ok(())
-        };
-        match (write_result, restore_result) {
-            (Err(write), Err(restore)) => {
-                return Err(format!("{write}; failed to restore console mode: {restore}").into());
-            }
-            (Err(error), _) => return Err(error),
-            (_, Err(error)) => return Err(error.into()),
-            _ => {}
-        }
+        write_console_text(handle, mode, text, ansi)?;
     } else {
         let mut stdout = io::stdout().lock();
         writeln!(stdout, "{text}")?;

@@ -1075,6 +1075,335 @@ pub fn run(config: ShieldConfig, language: Language) -> std::process::ExitCode {
     std::process::ExitCode::SUCCESS
 }
 
+// These handlers require window_proc's PanelState in GWLP_USERDATA, if present.
+unsafe fn paint_panel(window: HWND) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        let mut paint = PAINTSTRUCT::default();
+        let device = BeginPaint(window, &mut paint);
+        if !state.is_null() {
+            let brush = CreateSolidBrush(colorref((*state).config.color));
+            let _ = FillRect(device, &paint.rcPaint, brush);
+            let _ = DeleteObject(brush.into());
+            let mut rect = RECT::default();
+            if GetClientRect(window, &mut rect).is_ok() {
+                paint_buttons(
+                    device,
+                    rect.right,
+                    GetDpiForWindow(window).max(96),
+                    (*state).config.color,
+                    (*state).fade.level(Instant::now()),
+                );
+            }
+        }
+        let _ = EndPaint(window, &paint);
+        LRESULT(0)
+    }
+}
+
+unsafe fn panel_nonclient_hit_test(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    unsafe {
+        let mut rect = RECT::default();
+        if GetWindowRect(window, &mut rect).is_ok() {
+            let (x, y) = screen_coordinates(lparam);
+            let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+            let locked = !state.is_null() && (*state).locked;
+            if let Some(hit) = panel_hit_test(rect, x, y, GetDpiForWindow(window).max(96), locked) {
+                return LRESULT(hit as isize);
+            }
+        }
+        DefWindowProcW(window, message, wparam, lparam)
+    }
+}
+
+unsafe fn set_panel_cursor(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if !state.is_null() {
+            let _ = SetCursor(Some((*state).move_cursor));
+            LRESULT(1)
+        } else {
+            DefWindowProcW(window, message, wparam, lparam)
+        }
+    }
+}
+
+unsafe fn update_panel_hover(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if !state.is_null() {
+            let nonclient = match message {
+                WM_MOUSEMOVE => Some(false),
+                WM_NCMOUSEMOVE => Some(true),
+                _ => None,
+            };
+            if let Err(error) = update_control_hover(window, &mut *state, nonclient) {
+                let message = disable_control_fade(window, &mut *state, error);
+                report_error(&message);
+            }
+        }
+        DefWindowProcW(window, message, wparam, lparam)
+    }
+}
+
+unsafe fn handle_fade_timer(window: HWND) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if !state.is_null()
+            && let Err(error) = tick_control_fade(window, &mut *state)
+        {
+            let message = disable_control_fade(window, &mut *state, error);
+            report_error(&message);
+        }
+        LRESULT(0)
+    }
+}
+
+unsafe fn press_panel_button(window: HWND, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        let mut rect = RECT::default();
+        if !state.is_null() && GetClientRect(window, &mut rect).is_ok() {
+            let (x, y) = screen_coordinates(lparam);
+            (*state).pressed_button = button_at(rect.right, x, y, GetDpiForWindow(window).max(96));
+            if (*state).pressed_button.is_some() {
+                let _ = SetCapture(window);
+                if GetCapture() != window {
+                    (*state).pressed_button = None;
+                    report_error((*state).language.menu_error());
+                }
+            }
+        }
+        LRESULT(0)
+    }
+}
+
+unsafe fn release_panel_button(window: HWND, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if state.is_null() {
+            return LRESULT(0);
+        }
+        let pressed = (*state).pressed_button.take();
+        let language = (*state).language;
+        let mut rect = RECT::default();
+        let (x, y) = screen_coordinates(lparam);
+        let released = if GetClientRect(window, &mut rect).is_ok() {
+            button_at(rect.right, x, y, GetDpiForWindow(window).max(96))
+        } else {
+            None
+        };
+        if GetCapture() == window && ReleaseCapture().is_err() {
+            report_error(language.menu_error());
+            return LRESULT(0);
+        }
+        if pressed != released {
+            return LRESULT(0);
+        }
+        match pressed {
+            Some(PanelButton::Menu) => {
+                if PostMessageW(Some(window), WM_OPEN_PANEL_MENU, WPARAM(0), LPARAM(0)).is_err() {
+                    report_error(language.menu_error());
+                }
+            }
+            Some(PanelButton::Close) => {
+                PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
+                    .unwrap_or_else(|_| report_error(language.close_error()));
+            }
+            None => {}
+        }
+        LRESULT(0)
+    }
+}
+
+unsafe fn open_panel_menu(window: HWND) -> LRESULT {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if state.is_null() {
+            return LRESULT(0);
+        }
+
+        let language = (*state).language;
+        let mut rect = RECT::default();
+        if GetClientRect(window, &mut rect).is_err() {
+            report_error(language.menu_error());
+            return LRESULT(0);
+        }
+        let (menu, _) = button_rects(rect.right, GetDpiForWindow(window).max(96));
+        let mut point = POINT {
+            x: menu.left,
+            y: menu.bottom,
+        };
+        if !ClientToScreen(window, &mut point).as_bool() {
+            report_error(language.menu_error());
+            return LRESULT(0);
+        }
+        let menu_result = show_context_menu(window, language, (*state).locked, point.x, point.y);
+        // Modal APIs dispatch messages, so the window and its state may be gone.
+        if !handle_menu_result(window, language, menu_result) {
+            return LRESULT(0);
+        }
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if !state.is_null()
+            && let Err(error) = update_control_hover(window, &mut *state, None)
+        {
+            let message = disable_control_fade(window, &mut *state, error);
+            report_error(&message);
+        }
+        LRESULT(0)
+    }
+}
+
+unsafe fn handle_menu_result(
+    window: HWND,
+    language: Language,
+    menu_result: windows::core::Result<Option<MenuCommand>>,
+) -> bool {
+    unsafe {
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if state.is_null() {
+            return false;
+        }
+        match menu_result {
+            Ok(Some(MenuCommand::Color(color))) => {
+                repaint_panel(window, color, language);
+            }
+            Ok(Some(MenuCommand::CustomColor)) => {
+                if !select_custom_panel_color(window, state, language) {
+                    return false;
+                }
+            }
+            Ok(Some(MenuCommand::ExportShortcut)) => {
+                export_panel_shortcut(window, language, (*state).config.color);
+            }
+            Ok(Some(MenuCommand::ToggleLock)) => {
+                (*state).locked = !(*state).locked;
+            }
+            Ok(Some(MenuCommand::About)) => {
+                if let Err(error) = show_about(window, language) {
+                    report_error(&format!("{} ({error})", language.about_error()));
+                }
+            }
+            Ok(Some(MenuCommand::Close)) => {
+                if let Err(error) = DestroyWindow(window) {
+                    report_error(&format!("{} ({error})", language.close_error()));
+                }
+            }
+            Ok(None) => {}
+            Err(error) => report_error(&format!("{} ({error})", language.menu_error())),
+        }
+        true
+    }
+}
+
+unsafe fn select_custom_panel_color(
+    window: HWND,
+    state: *mut PanelState,
+    language: Language,
+) -> bool {
+    unsafe {
+        let mut custom_colors = (*state).custom_colors;
+        let current_color = (*state).config.color;
+        let result = custom_color_dialog(window, current_color, &mut custom_colors);
+        // The modal dialog may destroy the window and release its state.
+        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+        if state.is_null() {
+            return false;
+        }
+        (*state).custom_colors = custom_colors;
+        match result {
+            Ok(Some(color)) => repaint_panel(window, color, language),
+            Ok(None) => {}
+            Err(error) => report_error(&format!(
+                "{} (0x{error:08X})",
+                language.custom_color_error()
+            )),
+        }
+        true
+    }
+}
+
+fn export_panel_shortcut(window: HWND, language: Language, color: Color) {
+    unsafe {
+        let mut bounds = RECT::default();
+        match GetWindowRect(window, &mut bounds) {
+            Ok(()) => {
+                if let Err(error) = shortcut::export(window, language, bounds, color) {
+                    report_error(&format!("{} ({error})", language.shortcut_error()));
+                }
+            }
+            Err(error) => report_error(&format!("{} ({error})", language.shortcut_error())),
+        }
+    }
+}
+
+unsafe fn set_panel_tracking_limits(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    unsafe {
+        let info = lparam.0 as *mut MINMAXINFO;
+        if !info.is_null() {
+            set_minimum_track_size(&mut *info, GetDpiForWindow(window).max(96));
+            LRESULT(0)
+        } else {
+            DefWindowProcW(window, message, wparam, lparam)
+        }
+    }
+}
+
+unsafe fn handle_display_change(window: HWND) -> LRESULT {
+    unsafe {
+        if let Err(error) = reposition_window_on_visible_monitor(window) {
+            let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+            if !state.is_null() {
+                report_error(&format!("{} ({error})", (*state).language.repaint_error()));
+            }
+        }
+        LRESULT(0)
+    }
+}
+
+unsafe fn handle_dpi_change(window: HWND, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    unsafe {
+        let suggested = lparam.0 as *const RECT;
+        if !suggested.is_null() {
+            let suggested = *suggested;
+            let dpi = (wparam.0 as u16 as u32).max(96);
+            let (width, height) = minimum_size(dpi);
+            if SetWindowPos(
+                window,
+                None,
+                suggested.left,
+                suggested.top,
+                (suggested.right - suggested.left).max(width),
+                (suggested.bottom - suggested.top).max(height),
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .is_err()
+            {
+                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
+                if !state.is_null() {
+                    report_error((*state).language.repaint_error());
+                }
+            }
+        }
+        LRESULT(0)
+    }
+}
+
 unsafe extern "system" fn window_proc(
     window: HWND,
     message: u32,
@@ -1098,93 +1427,16 @@ unsafe extern "system" fn window_proc(
                 }
                 LRESULT(0)
             }
-            WM_PAINT => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                let mut paint = PAINTSTRUCT::default();
-                let device = BeginPaint(window, &mut paint);
-                if !state.is_null() {
-                    let brush = CreateSolidBrush(colorref((*state).config.color));
-                    let _ = FillRect(device, &paint.rcPaint, brush);
-                    let _ = DeleteObject(brush.into());
-                    let mut rect = RECT::default();
-                    if GetClientRect(window, &mut rect).is_ok() {
-                        paint_buttons(
-                            device,
-                            rect.right,
-                            GetDpiForWindow(window).max(96),
-                            (*state).config.color,
-                            (*state).fade.level(Instant::now()),
-                        );
-                    }
-                }
-                let _ = EndPaint(window, &paint);
-                LRESULT(0)
-            }
-            WM_NCHITTEST => {
-                let mut rect = RECT::default();
-                if GetWindowRect(window, &mut rect).is_ok() {
-                    let (x, y) = screen_coordinates(lparam);
-                    let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                    let locked = !state.is_null() && (*state).locked;
-                    if let Some(hit) =
-                        panel_hit_test(rect, x, y, GetDpiForWindow(window).max(96), locked)
-                    {
-                        return LRESULT(hit as isize);
-                    }
-                }
-                DefWindowProcW(window, message, wparam, lparam)
-            }
+            WM_PAINT => paint_panel(window),
+            WM_NCHITTEST => panel_nonclient_hit_test(window, message, wparam, lparam),
             WM_SETCURSOR if uses_move_cursor(lparam) => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null() {
-                    let _ = SetCursor(Some((*state).move_cursor));
-                    LRESULT(1)
-                } else {
-                    DefWindowProcW(window, message, wparam, lparam)
-                }
+                set_panel_cursor(window, message, wparam, lparam)
             }
             WM_MOUSEMOVE | WM_NCMOUSEMOVE | WM_MOUSELEAVE | WM_NCMOUSELEAVE | WM_EXITSIZEMOVE => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null() {
-                    let nonclient = match message {
-                        WM_MOUSEMOVE => Some(false),
-                        WM_NCMOUSEMOVE => Some(true),
-                        _ => None,
-                    };
-                    if let Err(error) = update_control_hover(window, &mut *state, nonclient) {
-                        let message = disable_control_fade(window, &mut *state, error);
-                        report_error(&message);
-                    }
-                }
-                DefWindowProcW(window, message, wparam, lparam)
+                update_panel_hover(window, message, wparam, lparam)
             }
-            WM_TIMER if wparam.0 == FADE_TIMER_ID => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null()
-                    && let Err(error) = tick_control_fade(window, &mut *state)
-                {
-                    let message = disable_control_fade(window, &mut *state, error);
-                    report_error(&message);
-                }
-                LRESULT(0)
-            }
-            WM_LBUTTONDOWN => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                let mut rect = RECT::default();
-                if !state.is_null() && GetClientRect(window, &mut rect).is_ok() {
-                    let (x, y) = screen_coordinates(lparam);
-                    (*state).pressed_button =
-                        button_at(rect.right, x, y, GetDpiForWindow(window).max(96));
-                    if (*state).pressed_button.is_some() {
-                        let _ = SetCapture(window);
-                        if GetCapture() != window {
-                            (*state).pressed_button = None;
-                            report_error((*state).language.menu_error());
-                        }
-                    }
-                }
-                LRESULT(0)
-            }
+            WM_TIMER if wparam.0 == FADE_TIMER_ID => handle_fade_timer(window),
+            WM_LBUTTONDOWN => press_panel_button(window, lparam),
             WM_CAPTURECHANGED => {
                 let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
                 if !state.is_null() {
@@ -1192,186 +1444,12 @@ unsafe extern "system" fn window_proc(
                 }
                 LRESULT(0)
             }
-            WM_LBUTTONUP => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null() {
-                    let pressed = (*state).pressed_button.take();
-                    let language = (*state).language;
-                    let mut rect = RECT::default();
-                    let (x, y) = screen_coordinates(lparam);
-                    let released = if GetClientRect(window, &mut rect).is_ok() {
-                        button_at(rect.right, x, y, GetDpiForWindow(window).max(96))
-                    } else {
-                        None
-                    };
-                    if GetCapture() == window && ReleaseCapture().is_err() {
-                        report_error(language.menu_error());
-                        return LRESULT(0);
-                    }
-                    if pressed.is_some() && pressed == released {
-                        match pressed {
-                            Some(PanelButton::Menu) => {
-                                if PostMessageW(
-                                    Some(window),
-                                    WM_OPEN_PANEL_MENU,
-                                    WPARAM(0),
-                                    LPARAM(0),
-                                )
-                                .is_err()
-                                {
-                                    report_error(language.menu_error());
-                                }
-                            }
-                            Some(PanelButton::Close) => {
-                                PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0))
-                                    .unwrap_or_else(|_| {
-                                        report_error(language.close_error());
-                                    });
-                            }
-                            None => {}
-                        }
-                    }
-                }
-                LRESULT(0)
-            }
+            WM_LBUTTONUP => release_panel_button(window, lparam),
             WM_CONTEXTMENU => LRESULT(0),
-            WM_OPEN_PANEL_MENU => {
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if state.is_null() {
-                    return LRESULT(0);
-                }
-
-                let language = (*state).language;
-                let mut rect = RECT::default();
-                if GetClientRect(window, &mut rect).is_err() {
-                    report_error(language.menu_error());
-                    return LRESULT(0);
-                }
-                let (menu, _) = button_rects(rect.right, GetDpiForWindow(window).max(96));
-                let mut point = POINT {
-                    x: menu.left,
-                    y: menu.bottom,
-                };
-                if !ClientToScreen(window, &mut point).as_bool() {
-                    report_error(language.menu_error());
-                    return LRESULT(0);
-                }
-                let menu_result =
-                    show_context_menu(window, language, (*state).locked, point.x, point.y);
-                // Modal APIs dispatch messages, so the window and its state may be gone.
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if state.is_null() {
-                    return LRESULT(0);
-                }
-                match menu_result {
-                    Ok(Some(MenuCommand::Color(color))) => {
-                        repaint_panel(window, color, language);
-                    }
-                    Ok(Some(MenuCommand::CustomColor)) => {
-                        let mut custom_colors = (*state).custom_colors;
-                        let current_color = (*state).config.color;
-                        let result = custom_color_dialog(window, current_color, &mut custom_colors);
-                        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                        if state.is_null() {
-                            return LRESULT(0);
-                        }
-                        (*state).custom_colors = custom_colors;
-                        match result {
-                            Ok(Some(color)) => repaint_panel(window, color, language),
-                            Ok(None) => {}
-                            Err(error) => report_error(&format!(
-                                "{} (0x{error:08X})",
-                                language.custom_color_error()
-                            )),
-                        }
-                    }
-                    Ok(Some(MenuCommand::ExportShortcut)) => {
-                        let color = (*state).config.color;
-                        let mut bounds = RECT::default();
-                        match GetWindowRect(window, &mut bounds) {
-                            Ok(()) => {
-                                if let Err(error) =
-                                    shortcut::export(window, language, bounds, color)
-                                {
-                                    report_error(&format!(
-                                        "{} ({error})",
-                                        language.shortcut_error()
-                                    ));
-                                }
-                            }
-                            Err(error) => {
-                                report_error(&format!("{} ({error})", language.shortcut_error()))
-                            }
-                        }
-                    }
-                    Ok(Some(MenuCommand::ToggleLock)) => {
-                        (*state).locked = !(*state).locked;
-                    }
-                    Ok(Some(MenuCommand::About)) => {
-                        if let Err(error) = show_about(window, language) {
-                            report_error(&format!("{} ({error})", language.about_error()));
-                        }
-                    }
-                    Ok(Some(MenuCommand::Close)) => {
-                        if let Err(error) = DestroyWindow(window) {
-                            report_error(&format!("{} ({error})", language.close_error()));
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(error) => report_error(&format!("{} ({error})", language.menu_error())),
-                }
-                let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                if !state.is_null()
-                    && let Err(error) = update_control_hover(window, &mut *state, None)
-                {
-                    let message = disable_control_fade(window, &mut *state, error);
-                    report_error(&message);
-                }
-                LRESULT(0)
-            }
-            WM_GETMINMAXINFO => {
-                let info = lparam.0 as *mut MINMAXINFO;
-                if !info.is_null() {
-                    set_minimum_track_size(&mut *info, GetDpiForWindow(window).max(96));
-                    LRESULT(0)
-                } else {
-                    DefWindowProcW(window, message, wparam, lparam)
-                }
-            }
-            WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
-                if let Err(error) = reposition_window_on_visible_monitor(window) {
-                    let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                    if !state.is_null() {
-                        report_error(&format!("{} ({error})", (*state).language.repaint_error()));
-                    }
-                }
-                LRESULT(0)
-            }
-            WM_DPICHANGED => {
-                let suggested = lparam.0 as *const RECT;
-                if !suggested.is_null() {
-                    let suggested = *suggested;
-                    let dpi = (wparam.0 as u16 as u32).max(96);
-                    let (width, height) = minimum_size(dpi);
-                    if SetWindowPos(
-                        window,
-                        None,
-                        suggested.left,
-                        suggested.top,
-                        (suggested.right - suggested.left).max(width),
-                        (suggested.bottom - suggested.top).max(height),
-                        SWP_NOACTIVATE | SWP_NOZORDER,
-                    )
-                    .is_err()
-                    {
-                        let state = GetWindowLongPtrW(window, GWLP_USERDATA) as *mut PanelState;
-                        if !state.is_null() {
-                            report_error((*state).language.repaint_error());
-                        }
-                    }
-                }
-                LRESULT(0)
-            }
+            WM_OPEN_PANEL_MENU => open_panel_menu(window),
+            WM_GETMINMAXINFO => set_panel_tracking_limits(window, message, wparam, lparam),
+            WM_DISPLAYCHANGE | WM_SETTINGCHANGE => handle_display_change(window),
+            WM_DPICHANGED => handle_dpi_change(window, wparam, lparam),
             WM_DESTROY => {
                 PostQuitMessage(0);
                 LRESULT(0)

@@ -326,6 +326,7 @@ first.
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Refactor the Win32 message procedure and console output into focused handlers without changing behavior. | SonarQube reports cognitive complexity above its threshold in both functions; preserve message routing and error handling. |
 | 2026-12-27 | Generate Rust LCOV coverage in the SonarQube source snapshot with a separate build directory and import it through the Rust analyzer. | The owner requested test coverage in SonarQube; matching source paths prevents the snapshot from invalidating the report. |
 | 2026-12-27 | Pass each generated build version to SonarQube as `sonar.projectVersion`. | The owner requested build-version identification in SonarQube for release activity and accurate new-code tracking. |
 | 2026-12-27 | Restrict SonarQube to Rust source and tests and prepare Clippy in CI. | The owner requested Rust analysis instead of Python helper analysis after installing the Rust plugin. |
@@ -390,6 +391,15 @@ first.
 | 2026-12-26 | Treat the overlay as visual obscuring, not secure redaction or a capture guarantee. | Avoids promising protection the specified opaque topmost window cannot guarantee across capture software. Source specification and product interpretation. |
 
 ## 12. Progress
+
+SonarQube cognitive-complexity refactoring is in progress on branch
+`refactor/sonar-complexity`. The console output and panel window procedure were
+split into focused handlers without intended behavior changes. Formatting,
+39 unit tests, 3 integration tests, strict Clippy, and the locked Windows MSVC
+release build passed. IDE analysis was requested, but the server findings need
+verification in a subsequent SonarQube scan. The owner validated the refactor;
+the owner requested a pull request and CI validation. The branch also contains
+the owner's existing `7f5e641` requirements commit.
 
 SonarQube coverage integration is in progress on branch
 `ci/sonarqube-rust-coverage`. Instrumented tests in a tracked-source snapshot
