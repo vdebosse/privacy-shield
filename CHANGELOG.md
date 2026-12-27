@@ -9,6 +9,7 @@ for all published builds.
 
 ### Added
 
+- Generate Rust test coverage reports for SonarQube analysis.
 - Fade panel controls between subtle silhouettes and their hover appearance.
 - Add a per-panel position and size lock, unlocked on launch.
 - Add an About dialog with application details and a repository link.
